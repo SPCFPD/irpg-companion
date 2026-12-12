@@ -52,6 +52,7 @@ body.tv #tv{display:block}
 <section id="tv">
   <div class="bar"><button id="tvBack">‹ Dashboard</button><h1>Working hard</h1></div>
   <div id="tvSt" style="margin:-4px 0 10px"><i id="tvDot"></i><span id="tvStTxt"></span></div>
+  <div id="autoNote" style="display:none;background:#2a2210;border:1px solid #5c4a18;color:#ffe3a1;border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:12px"></div>
   <div class="live" id="live"></div>
   <div class="card chc">
     <h2>Temperatures · last 30 min</h2>
@@ -319,7 +320,24 @@ function render(){
     const hide = t.extra && v == null;
     el.className = 'tile' + (t.go ? ' go' : '') + (hide ? ' hide' : na ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
   }
+  autoOpen();
   renderLive();
+}
+// Jump to the "Working hard" page when trans temp reaches caution (yellow).
+// Once per hot spell: if you go back to the dashboard it stays there until trans cools below 210°F.
+let autoArmed = true;
+function autoOpen(){
+  const tr = S.trans;
+  if (tr == null) return;
+  if (tr < CAUTION - 10) autoArmed = true;
+  if (tr > CAUTION && autoArmed) {
+    autoArmed = false;
+    if (location.hash !== '#trans') {
+      fromDash = true; location.hash = 'trans';
+      $('autoNote').textContent = `Opened automatically: transmission reached ${Math.round(tr)}°F.`;
+      $('autoNote').style.display = 'block';
+    }
+  }
 }
 const KEYPID = Object.fromEntries(Object.entries(PIDS).map(([p, d]) => [d.k, p]));
 function showNote(html){ $('note').innerHTML = html; $('note').style.display = 'block'; }
@@ -769,7 +787,7 @@ window.addEventListener('hashchange', route);
 const openTrans = () => { fromDash = true; location.hash = 'trans'; };
 $('t_trans').addEventListener('click', openTrans);
 $('t_trans').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTrans(); } });
-$('tvBack').addEventListener('click', () => { if (fromDash) history.back(); else location.hash = ''; fromDash = false; });
+$('tvBack').addEventListener('click', () => { $('autoNote').style.display = 'none'; if (fromDash) history.back(); else location.hash = ''; fromDash = false; });
 function demoHistory(){
   // 30 minutes of a sample mountain-pass climb so the graph has something to show in Demo
   const now = Date.now(); hist = [];

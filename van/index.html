@@ -1007,7 +1007,12 @@ function tone(f, t0, dur, type = 'sine', vol = 0.3){
 }
 function chime(times = 1){
   if (!actx) return;
-  for (let i = 0; i < times; i++) { const t = actx.currentTime + i * 0.9; tone(880, t, 0.35); tone(1320, t + 0.28, 0.55); }
+  // louder chime: full-volume tones plus a softer triangle layer an octave up for a brighter, more audible ding
+  for (let i = 0; i < times; i++) {
+    const t = actx.currentTime + i * 1.0;
+    tone(880, t, 0.45, 'sine', 0.9);  tone(1760, t, 0.35, 'triangle', 0.35);
+    tone(1320, t + 0.32, 0.65, 'sine', 0.9); tone(2640, t + 0.32, 0.5, 'triangle', 0.3);
+  }
 }
 let alarmTimer = null;
 function alarmSound(){

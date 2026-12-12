@@ -12,9 +12,9 @@
 <style>
 :root{color-scheme:dark;--bg:#0b0f14;--panel:#141b23;--line:#243040;--ink:#e9eef3;--dim:#7d8b9a;--acc:#3ee0b5;--warn:#ffcc4d;--bad:#ff5d5d}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body{margin:0;background:radial-gradient(120% 60% at 50% -10%,#14304a 0%,transparent 60%),radial-gradient(80% 50% at 100% 30%,#1b1638 0%,transparent 60%),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .num{font-family:"Space Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button.pri{background:var(--acc);color:#04241b;border-color:var(--acc)}
 button:disabled{opacity:.4}
@@ -38,8 +38,8 @@ body.tv #tv{display:block}
 .live .tile{padding:10px}.live .tile .v{font-size:24px}
 .live .tile.big{grid-column:span 2}.live .tile.big .v{font-size:40px}
 @media(max-width:600px){.live{grid-template-columns:repeat(3,minmax(0,1fr))}.live .tile.big:first-child{grid-column:span 2}.live .tile.big:nth-child(2){grid-column:span 1}.live .tile.big:nth-child(2) .v{font-size:34px}}
-.tile.go{cursor:pointer;border-color:#2c5c50}
-.tile .gol{float:right;color:var(--acc);font-size:12px}
+.tile.go{cursor:pointer}
+.tile .gol{color:var(--acc);font-size:12px;margin-top:2px}
 .chc{margin-bottom:10px;padding:12px 10px 10px}
 .chc h2{font:700 16px "Space Grotesk",sans-serif;margin:0 4px 2px}
 .leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);padding:2px 4px 4px}
@@ -90,39 +90,50 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 <div id="note"></div>
 
 <style>
-.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px}
-.gauge{position:relative}
+.card{background:linear-gradient(165deg,#18222e,#111821);border:1px solid #223042;border-radius:22px;padding:14px;box-shadow:0 8px 24px #0007}
+.hero{margin-bottom:12px;padding:10px 14px 14px}
+.gauge{position:relative;max-width:340px;margin:0 auto}
 .gauge svg{width:100%;height:auto;display:block}
-.gauge .read{position:absolute;inset:auto 0 8% 0;text-align:center}
-.big{font-size:clamp(44px,13vw,84px);font-weight:700;line-height:1}
+.gauge .read{position:absolute;inset:auto 0 1% 0;text-align:center}
+.big{font-size:clamp(40px,11vw,58px);font-weight:700;line-height:1}
 .lbl{color:var(--dim);font-size:13px}
-.spd{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
-@media(max-width:520px){.hero{grid-template-columns:minmax(0,1fr)}}
+.trio{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin-top:8px;text-align:center}
+.trio > div{background:#0c121a;border:1px solid #1f2b3a;border-radius:16px;padding:10px 4px}
+.trio .n{font-size:clamp(24px,7vw,34px);font-weight:700;line-height:1.05}
+.trio .s1 .n{font-size:clamp(34px,10vw,46px);color:#fff}
+.trio .s2 .n{color:#c9a6ff}.trio .s3 .n{color:#ffcf7a}
 </style>
-<section class="hero">
-  <div class="card gauge">
-    <svg viewBox="0 0 200 120" aria-hidden="true">
-      <path d="M20 110 A80 80 0 0 1 180 110" fill="none" stroke="#243040" stroke-width="14" stroke-linecap="round"/>
-      <path d="M152 46 A80 80 0 0 1 180 110" fill="none" stroke="#5a2020" stroke-width="14"/>
-      <path id="arc" d="M20 110 A80 80 0 0 1 180 110" fill="none" stroke="#3ee0b5" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+<section class="card hero">
+  <div class="gauge">
+    <svg viewBox="-6 -4 212 120" aria-hidden="true">
+      <defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#3ee0b5"/><stop offset=".62" stop-color="#5ab8ff"/><stop offset=".8" stop-color="#ffcc4d"/><stop offset="1" stop-color="#ff5d5d"/></linearGradient></defs>
+      <path d="M20 108 A80 80 0 0 1 180 108" fill="none" stroke="#1d2836" stroke-width="13" stroke-linecap="round"/>
+      <path id="arc" d="M20 108 A80 80 0 0 1 180 108" fill="none" stroke="url(#rg)" stroke-width="13" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+      <g id="ticks"></g>
     </svg>
     <div class="read"><div class="big num" id="v_rpm">–</div><div class="lbl">RPM</div></div>
   </div>
-  <div class="card spd">
-    <div class="big num" id="v_spd">–</div><div class="lbl">mph</div>
-    <div style="margin-top:12px" class="num" id="v_mpg_big">– mpg</div><div class="lbl">instant economy</div>
-    <div style="margin-top:10px" class="num" id="v_range">– mi</div><div class="lbl" id="rangeLbl">range (24 gal tank)</div>
+  <div class="trio">
+    <div class="s1"><div class="n num" id="v_spd">–</div><div class="lbl">mph</div></div>
+    <div class="s2"><div class="n num" id="v_mpg_big">–</div><div class="lbl">instant mpg</div></div>
+    <div class="s3"><div class="n num" id="v_range">–</div><div class="lbl" id="rangeLbl">mi range</div></div>
   </div>
 </section>
 
 
 <style>
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:16px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.tile{position:relative;background:linear-gradient(165deg,#19232f,#111821);border:1.5px solid #243244;border-radius:20px;padding:12px 14px;box-shadow:0 6px 18px #0006;transition:border-color .4s,box-shadow .4s}
 .tile .v{font-size:30px;font-weight:700;line-height:1.1}
 .tile .u{color:var(--dim);font-size:14px;margin-left:3px;font-weight:400}
-.tile.na{opacity:.35}.tile.warn .v{color:var(--warn)}.tile.bad .v{color:var(--bad)}
+.tile.ok{border-color:#2f8f74;box-shadow:0 0 0 1px #3ee0b522,0 6px 18px #0006}
+.tile.warn{border-color:#c99a2a;box-shadow:0 0 14px #ffcc4d33,0 6px 18px #0006}.tile.warn .v{color:var(--warn)}
+.tile.bad{border-color:#d84a4a;box-shadow:0 0 16px #ff5d5d44,0 6px 18px #0006}.tile.bad .v{color:var(--bad)}
+.tile.na{opacity:.35}
+.tile .dl{position:absolute;right:10px;top:10px;width:58px;height:34px}
+.tile .dl path{fill:none;stroke-width:6;stroke-linecap:round}
+.tile .dl .tr{stroke:#223042}
+.tile.has-dl .lbl{padding-right:58px}
 </style>
 <section class="grid" id="tiles"></section>
 <style>
@@ -221,16 +232,16 @@ const PIDS = {
   'A6': {k:'odo',   f:b => (b[0] * 16777216 + b[1] * 65536 + b[2] * 256 + b[3]) / 10 * 0.621371},
 };
 const TILES = [
-  {k:'trans',n:'Trans temp',u:'°F', d:0, go:true, warn:v => v > 240 ? 'bad' : v > 220 ? 'warn' : ''},
-  {k:'clt',  n:'Coolant',   u:'°F', d:0, warn:v => v > 230 ? 'bad' : v > 220 ? 'warn' : ''},
-  {k:'oilp', n:'Oil pressure',u:'psi',d:0, warn:v => S.rpm > 400 && v < 8 ? 'bad' : ''},
-  {k:'volt', n:'Battery',   u:'V',  d:1, warn:v => v < 11.8 || v > 15.2 ? 'bad' : v < 12.2 ? 'warn' : ''},
-  {k:'fuel', n:'Fuel level',u:'%',  d:0, warn:v => v < 12 ? 'warn' : ''},
-  {k:'oil',  n:'Oil temp',  u:'°F', d:0, warn:v => v > 260 ? 'bad' : ''},
-  {k:'load', n:'Engine load',u:'%', d:0},
-  {k:'hp',   n:'Power (est.)',u:'hp', d:0},
-  {k:'thr',  n:'Throttle',  u:'%',  d:0},
-  {k:'trip', n:'Trip avg',  u:'mpg',d:1},
+  {k:'trans',n:'Trans temp',u:'°F', d:0, go:true, g:[100,260], warn:v => v > 240 ? 'bad' : v > 220 ? 'warn' : ''},
+  {k:'clt',  n:'Coolant',   u:'°F', d:0, g:[100,260], warn:v => v > 230 ? 'bad' : v > 220 ? 'warn' : ''},
+  {k:'oilp', n:'Oil pressure',u:'psi',d:0, g:[0,100], warn:v => S.rpm > 400 && v < 8 ? 'bad' : ''},
+  {k:'volt', n:'Battery',   u:'V',  d:1, g:[10,16], warn:v => v < 11.8 || v > 15.2 ? 'bad' : v < 12.2 ? 'warn' : ''},
+  {k:'fuel', n:'Fuel level',u:'%',  d:0, g:[0,100], warn:v => v < 12 ? 'warn' : ''},
+  {k:'oil',  n:'Oil temp',  u:'°F', d:0, g:[100,280], warn:v => v > 260 ? 'bad' : ''},
+  {k:'load', n:'Engine load',u:'%', d:0, g:[0,100], c:'#6f8cff'},
+  {k:'hp',   n:'Power (est.)',u:'hp', d:0, g:[0,280], c:'#7ee0ff'},
+  {k:'thr',  n:'Throttle',  u:'%',  d:0, g:[0,100], c:'#c9a6ff'},
+  {k:'trip', n:'Trip avg',  u:'mpg',d:1, g:[0,25], c:'#c9a6ff'},
   {k:'amb',  n:'Outside',   u:'°F', d:0},
   {k:'iat',  n:'Intake air',u:'°F', d:0},
   {k:'map',  n:'Manifold',  u:'psi',d:1},
@@ -263,7 +274,9 @@ const TILES2 = [
 ];
 for (const t of TILES2) t.extra = true;
 const ALL = [...TILES, ...TILES2];
-const tileHtml = t => `<div class="tile${t.go ? ' go' : ''}" id="t_${t.k}"${t.go ? ' role="button" tabindex="0"' : ''}><div class="lbl">${t.n}${t.go ? '<span class="gol">graph ›</span>' : ''}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div></div>`;
+const ARCD = 'M6 31 A23 23 0 0 1 52 31';
+const tileHtml = t => `<div class="tile${t.go ? ' go' : ''}${t.g ? ' has-dl' : ''}" id="t_${t.k}"${t.go ? ' role="button" tabindex="0"' : ''}>` +
+  (t.g ? `<svg class="dl" viewBox="0 0 58 34" aria-hidden="true"><path class="tr" d="${ARCD}"/><path id="d_${t.k}" d="${ARCD}" pathLength="100" stroke-dasharray="0 100"/></svg>` : '') + `<div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div>${t.go ? '<div class="gol">tap for graph ›</div>' : ''}</div>`;
 document.getElementById('tiles').innerHTML = TILES.map(tileHtml).join('');
 document.getElementById('tiles2').innerHTML = TILES2.map(tileHtml).join('');
 
@@ -284,7 +297,6 @@ function render(){
   const rpm = S.rpm;
   $('v_rpm').textContent = rpm == null ? '–' : Math.round(rpm).toLocaleString();
   $('arc').setAttribute('stroke-dasharray', `${Math.min(100, (rpm||0) / 70)} 100`);   // 0–7000 rpm
-  $('arc').setAttribute('stroke', (rpm||0) > 5600 ? '#ff5d5d' : '#3ee0b5');
   $('v_spd').textContent = S.spd == null ? '–' : Math.round(S.spd);
   if (S.mapk != null) S.map = S.mapk * 0.145038;
   // No MAF sensor (3.6 Pentastar is speed-density): estimate airflow from MAP, RPM and intake temp
@@ -311,17 +323,23 @@ function render(){
   // range: fuel level x 24 gal tank x your average mpg (long-run if known, else this trip, else 15)
   const avg = econ.mi > 20 ? econ.mi / econ.gal : trip.mi > 3 ? trip.mi / trip.gal : 15;
   if (S.fuel != null) {
-    $('v_range').textContent = '≈ ' + Math.round(S.fuel / 100 * TANK_GAL * avg) + ' mi';
-    $('rangeLbl').textContent = `range at ${avg.toFixed(1)} mpg avg`;
+    $('v_range').textContent = Math.round(S.fuel / 100 * TANK_GAL * avg);
+    $('rangeLbl').textContent = `mi range · ${avg.toFixed(1)} avg`;
   }
-  $('v_mpg_big').textContent = mpg == null ? '– mpg' : (S.spd < 1 ? 'idle' : Math.min(99, mpg).toFixed(1) + ' mpg');
+  $('v_mpg_big').textContent = mpg == null ? '–' : (S.spd < 1 ? 'idle' : Math.min(99, mpg).toFixed(1));
   for (const t of ALL) {
     const v = S[t.k], el = $('t_' + t.k);
     $('v_' + t.k).textContent = v == null ? '–' : t.fmt ? t.fmt(v) : v.toFixed(t.d);
     const na = supported && v == null && ((t.k in KEYPID && !supported.has(KEYPID[t.k])) || extOk[t.k] === false);
     // core tiles dim when unavailable; extra tiles stay hidden until they have a reading
     const hide = t.extra && v == null;
-    el.className = 'tile' + (t.go ? ' go' : '') + (hide ? ' hide' : na ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
+    const st = v != null && t.warn ? (t.warn(v) || 'ok') : '';
+    el.className = 'tile' + (t.go ? ' go' : '') + (t.g ? ' has-dl' : '') + (hide ? ' hide' : na ? ' na' : '') + (st ? ' ' + st : '');
+    if (t.g) {
+      const d = $('d_' + t.k), f = v == null ? 0 : Math.max(0, Math.min(1, (v - t.g[0]) / (t.g[1] - t.g[0])));
+      d.setAttribute('stroke-dasharray', `${(f * 100).toFixed(1)} 100`); d.style.visibility = f > 0 ? 'visible' : 'hidden';
+      d.setAttribute('stroke', st === 'bad' ? '#ff5d5d' : st === 'warn' ? '#ffcc4d' : t.c || '#3ee0b5');
+    }
   }
   autoOpen();
   renderLive();
@@ -341,6 +359,16 @@ function autoOpen(){
       $('autoNote').style.display = 'block';
     }
   }
+}
+{ // tach ticks 0–7 (x1000 rpm)
+  let h = '';
+  for (let i = 0; i <= 14; i++) {
+    const a = Math.PI - Math.PI * i / 14, major = i % 2 === 0, r1 = 69, r2 = major ? 62 : 65;
+    const x = r => (100 + r * Math.cos(a)).toFixed(1), y = r => (108 - r * Math.sin(a)).toFixed(1);
+    h += `<line x1="${x(r1)}" y1="${y(r1)}" x2="${x(r2)}" y2="${y(r2)}" stroke="${i >= 12 ? '#ff5d5d' : '#4a5a6e'}" stroke-width="${major ? 1.6 : 1}"/>`;
+    if (major) h += `<text x="${x(96)}" y="${y(96)}" fill="${i >= 12 ? '#ff7a7a' : '#7d8b9a'}" font-size="8" text-anchor="middle" dominant-baseline="middle" font-family="Inter,sans-serif">${i / 2}</text>`;
+  }
+  document.getElementById('ticks').innerHTML = h;
 }
 const KEYPID = Object.fromEntries(Object.entries(PIDS).map(([p, d]) => [d.k, p]));
 function showNote(html){ $('note').innerHTML = html; $('note').style.display = 'block'; }
@@ -683,7 +711,7 @@ function renderLive(){
   for (const t of LIVE) {
     const v = S[t.k], w = v != null && WARN[t.k] ? WARN[t.k](v) : '';
     $('Lv_' + t.k).textContent = v == null ? '–' : t.fmt ? t.fmt(v) : v.toFixed(t.d);
-    $('L_' + t.k).className = 'tile' + (t.big ? ' big' : '') + (w ? ' ' + w : '') + (v == null && supported && t.k !== 'mpg' ? ' na' : '');
+    $('L_' + t.k).className = 'tile' + (t.big ? ' big' : '') + (w ? ' ' + w : v != null && WARN[t.k] ? ' ok' : '') + (v == null && supported && t.k !== 'mpg' ? ' na' : '');
   }
   $('tvStTxt').textContent = $('stTxt').textContent; $('tvDot').className = $('dot').className;
 }

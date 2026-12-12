@@ -37,6 +37,7 @@ body.tv #tv{display:block}
 .live{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:12px}
 .live .tile{padding:10px}.live .tile .v{font-size:24px}
 .live .tile.big{grid-column:span 2}.live .tile.big .v{font-size:40px}
+@media(max-width:600px){.live{grid-template-columns:repeat(3,minmax(0,1fr))}.live .tile.big:first-child{grid-column:span 2}.live .tile.big:nth-child(2){grid-column:span 1}.live .tile.big:nth-child(2) .v{font-size:34px}}
 .tile.go{cursor:pointer;border-color:#2c5c50}
 .tile .gol{float:right;color:var(--acc);font-size:12px}
 .chc{margin-bottom:10px;padding:12px 10px 10px}
@@ -61,7 +62,7 @@ body.tv #tv{display:block}
   </div>
   <div class="card chc">
     <h2>Engine effort</h2>
-    <div class="leg"><span><i style="border-color:#e9eef3"></i>RPM (left)</span><span><i style="border-color:#6f8cff;border-top-width:6px;opacity:.6"></i>Load % (right)</span></div>
+    <div class="leg"><span><i style="border-color:#e9eef3"></i>RPM (left)</span><span><i style="border-color:#6f8cff;border-top-width:6px;opacity:.6"></i>Load at this rpm %</span><span><i style="border-color:#7ee0ff"></i>Power % of 280 hp</span></div>
     <canvas class="ch" id="chR"></canvas>
   </div>
   <div class="card chc">
@@ -227,6 +228,7 @@ const TILES = [
   {k:'fuel', n:'Fuel level',u:'%',  d:0, warn:v => v < 12 ? 'warn' : ''},
   {k:'oil',  n:'Oil temp',  u:'°F', d:0, warn:v => v > 260 ? 'bad' : ''},
   {k:'load', n:'Engine load',u:'%', d:0},
+  {k:'hp',   n:'Power (est.)',u:'hp', d:0},
   {k:'thr',  n:'Throttle',  u:'%',  d:0},
   {k:'trip', n:'Trip avg',  u:'mpg',d:1},
   {k:'amb',  n:'Outside',   u:'°F', d:0},
@@ -290,6 +292,7 @@ function render(){
     const T = S.iat != null ? (S.iat - 32) * 5 / 9 + 273.15 : 293;
     S.maf = S.mapk * 1000 * 0.0036 * (S.rpm / 120) * 0.85 * 0.028965 / (8.314 * T) * 1000;   // g/s, 3.6 L, VE 0.85
   }
+  S.hp = S.maf != null ? Math.min(300, S.maf * 1.2) : null;   // rough: ~1.2 hp per g/s of airflow
   // instant MPG from airflow (gasoline, stoichiometric 14.7:1, 6.17 lb/gal)
   let mpg = null;
   const realRate = supported && supported.has('5E');
@@ -668,9 +671,9 @@ let hist = [], cursorT = null;
 function loadHist(){ try { hist = JSON.parse(localStorage.getItem('vanHist') || '[]').filter(p => Date.now() - p.t < HIST_MS); } catch { hist = []; } cursorT = null; }
 loadHist();
 const LIVE = [
-  {k:'trans', n:'Trans temp', u:'°F', d:0, big:true}, {k:'clt', n:'Coolant', u:'°F', d:0},
-  {k:'oilp', n:'Oil pressure', u:'psi', d:0}, {k:'rpm', n:'RPM', u:'', fmt:v => Math.round(v).toLocaleString()},
-  {k:'load', n:'Load', u:'%', d:0}, {k:'thr', n:'Throttle', u:'%', d:0}, {k:'spd', n:'Speed', u:'mph', d:0},
+  {k:'trans', n:'Trans temp', u:'°F', d:0, big:true}, {k:'spd', n:'Speed', u:'mph', d:0, big:true},
+  {k:'clt', n:'Coolant', u:'°F', d:0}, {k:'oilp', n:'Oil pressure', u:'psi', d:0}, {k:'rpm', n:'RPM', u:'', fmt:v => Math.round(v).toLocaleString()},
+  {k:'hp', n:'Power (est.)', u:'hp', d:0}, {k:'load', n:'Load', u:'%', d:0}, {k:'thr', n:'Throttle', u:'%', d:0},
   {k:'mpg', n:'Instant', u:'mpg', d:1}, {k:'oil', n:'Oil temp', u:'°F', d:0}, {k:'volt', n:'Battery', u:'V', d:1},
 ];
 const WARN = Object.fromEntries(TILES.filter(t => t.warn).map(t => [t.k, t.warn]));
@@ -687,8 +690,9 @@ function renderLive(){
 function sample(){
   if (!(running || demo)) return;
   hist.push({t: Date.now(), tr: S.trans ?? null, clt: S.clt ?? null, rpm: S.rpm ?? null, load: S.load ?? null,
-             spd: S.spd ?? null, mpg: S.mpg ?? null, oilp: S.oilp ?? null, thr: S.thr ?? null});
+             spd: S.spd ?? null, mpg: S.mpg ?? null, oilp: S.oilp ?? null, thr: S.thr ?? null, hp: S.hp ?? null});
   const cut = Date.now() - HIST_MS;
+  hist[hist.length - 1].hpp = S.hp != null ? S.hp / 280 * 100 : null;   // power as % of 280 hp
   while (hist.length && hist[0].t < cut) hist.shift();
   drawCharts();
 }
@@ -698,7 +702,7 @@ const CHARTS = [
    series:[{k:'clt', color:'#ff9f5a', w:1.8, ax:'left'}, {k:'tr', color:'#3ee0b5', w:2.8, ax:'left'}]},
   {id:'chR', left:{min:0, max:6000, ticks:[0, 3000, 6000], fmt:v => v ? v / 1000 + 'k' : '0'},
    right:{min:0, max:100, ticks:[0, 50, 100], fmt:v => v + '%', color:'#8fa3ff'},
-   series:[{k:'load', area:'rgba(111,140,255,.35)', ax:'right'}, {k:'rpm', color:'#e9eef3', w:1.6, ax:'left'}]},
+   series:[{k:'load', area:'rgba(111,140,255,.35)', ax:'right'}, {k:'hpp', color:'#7ee0ff', w:2, ax:'right'}, {k:'rpm', color:'#e9eef3', w:1.6, ax:'left'}]},
   {id:'chS', left:{min:0, max:80, ticks:[0, 40, 80], fmt:v => v},
    right:{min:0, max:30, ticks:[0, 15, 30], fmt:v => v, color:'#c9a6ff'},
    series:[{k:'spd', color:'#e9eef3', w:1.6, ax:'left'}, {k:'mpg', color:'#c9a6ff', w:1.6, ax:'right'}]},
@@ -763,7 +767,8 @@ function pick(e){
   const col = (k, v) => { const w = v != null && WARN[k] ? WARN[k](v) : ''; return w === 'bad' ? 'color:var(--bad)' : w === 'warn' ? 'color:var(--warn)' : ''; };
   $('chRead').innerHTML = `<span class="lbl">${ago ? ago + ' min ago' : 'just now'} · ${new Date(best.t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</span><br>` +
     `Trans <b style="${col('trans', best.tr)}">${f(best.tr)}°F</b> · coolant <b style="${col('clt', best.clt)}">${f(best.clt)}°F</b> · oil <b>${f(best.oilp)}</b> psi<br>` +
-    `<b>${best.rpm == null ? '–' : Math.round(best.rpm).toLocaleString()}</b> rpm · load <b>${f(best.load)}%</b> · throttle <b>${f(best.thr)}%</b> · <b>${f(best.spd)}</b> mph · <b>${f(best.mpg, 1)}</b> mpg`;
+    `<b>${f(best.spd)}</b> mph · <b>${best.rpm == null ? '–' : Math.round(best.rpm).toLocaleString()}</b> rpm · <b>${f(best.hp)}</b> hp · load <b>${f(best.load)}%</b> · throttle <b>${f(best.thr)}%</b> · <b>${f(best.mpg, 1)}</b> mpg` +
+    (best.clt === undefined ? '<br><span class="lbl">Recorded by an older version — some readings weren\'t saved yet.</span>' : '');
   drawCharts();
 }
 for (const C of CHARTS) {
@@ -800,7 +805,7 @@ function demoHistory(){
     tr += ((climb ? 236 : 170) - tr) * 0.006;
     const spd = climb ? 48 + 6 * Math.sin(m) : 62;
     hist.push({t, tr, rpm, load, spd, clt: climb ? 205 + 6 * Math.sin(m / 2) : 197, mpg: climb ? 8 + 2 * Math.sin(m) : 17 + 2 * Math.sin(m * 1.7),
-               oilp: climb ? 62 : 48, thr: climb ? 55 + 15 * Math.sin(m * 1.3) : 18});
+               oilp: climb ? 62 : 48, thr: climb ? 55 + 15 * Math.sin(m * 1.3) : 18, hp: climb ? 150 : 70, hpp: (climb ? 150 : 70) / 2.8});
   }
 }
 

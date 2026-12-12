@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0f14">
+<title>Van OBD2 dashboard</title>
+<meta name="claude:search" content="A live vehicle gauge dashboard for a phone that connects to a Bluetooth LE OBD2 adapter. Shows speed, RPM, coolant and intake temperature, throttle, load, fuel level, battery voltage and instant fuel economy as large dark-mode gauges, and can read and clear trouble codes. Includes a demo mode with simulated data. Similar to a car scan tool or digital dash app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#141b23;--line:#243040;--ink:#e9eef3;--dim:#7d8b9a;--acc:#3ee0b5;--warn:#ffcc4d;--bad:#ff5d5d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.num{font-family:"Space Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);color:#04241b;border-color:var(--acc)}
+button:disabled{opacity:.4}
+main{max-width:900px;margin:0 auto;padding:12px 14px 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
+#st{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;width:100%}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
+#dot.on{background:var(--acc)}#dot.busy{background:var(--warn)}#dot.err{background:var(--bad)}
+#note{display:none;background:#2a2210;border:1px solid #5c4a18;color:#ffe3a1;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:12px}
+</style>
+<header>
+  <h1>ProMaster live</h1>
+  <button id="cBtn" class="pri">Connect</button>
+  <button id="dBtn">Demo</button>
+  <div id="st"><span id="dot"></span><span id="stTxt">Not connected</span></div>
+</header>
+<div id="note"></div>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px}
+.gauge{position:relative}
+.gauge svg{width:100%;height:auto;display:block}
+.gauge .read{position:absolute;inset:auto 0 8% 0;text-align:center}
+.big{font-size:clamp(44px,13vw,84px);font-weight:700;line-height:1}
+.lbl{color:var(--dim);font-size:13px}
+.spd{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+@media(max-width:520px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="hero">
+  <div class="card gauge">
+    <svg viewBox="0 0 200 120" aria-hidden="true">
+      <path d="M20 110 A80 80 0 0 1 180 110" fill="none" stroke="#243040" stroke-width="14" stroke-linecap="round"/>
+      <path d="M152 46 A80 80 0 0 1 180 110" fill="none" stroke="#5a2020" stroke-width="14"/>
+      <path id="arc" d="M20 110 A80 80 0 0 1 180 110" fill="none" stroke="#3ee0b5" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+    </svg>
+    <div class="read"><div class="big num" id="v_rpm">–</div><div class="lbl">RPM</div></div>
+  </div>
+  <div class="card spd">
+    <div class="big num" id="v_spd">–</div><div class="lbl">mph</div>
+    <div style="margin-top:12px" class="num" id="v_mpg_big">– mpg</div><div class="lbl">instant economy</div>
+  </div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.tile .v{font-size:30px;font-weight:700;line-height:1.1}
+.tile .u{color:var(--dim);font-size:14px;margin-left:3px;font-weight:400}
+.tile.na{opacity:.35}.tile.warn .v{color:var(--warn)}.tile.bad .v{color:var(--bad)}
+</style>
+<section class="grid" id="tiles"></section>
+
+<style>
+#codes h2{font:700 18px "Space Grotesk",sans-serif;margin:0 0 10px}
+#codes .row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+#dtcList{list-style:none;margin:0;padding:0}
+#dtcList li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+#dtcList b{font-family:"Space Grotesk",sans-serif;margin-right:8px}
+#confirm{display:none;margin-top:10px;background:#2a1414;border:1px solid #5c2424;border-radius:12px;padding:12px;font-size:14px}
+#log{color:var(--dim);font-size:12px;white-space:pre-wrap;max-height:140px;overflow:auto;margin-top:14px}
+</style>
+<section class="card" id="codes">
+  <h2>Trouble codes</h2>
+  <div class="row">
+    <button id="rBtn" disabled>Read codes</button>
+    <button id="xBtn" disabled>Clear codes</button>
+  </div>
+  <ul id="dtcList"><li style="color:var(--dim)">Connect, then tap Read codes.</li></ul>
+  <div id="confirm">Clearing codes turns off the check-engine light and resets emissions readiness monitors (you'd fail an emissions test until they re-run). Engine off, ignition on.
+    <div class="row" style="margin:10px 0 0"><button id="xYes" class="pri">Yes, clear</button><button id="xNo">Cancel</button></div>
+  </div>
+  <details id="logBox"><summary class="lbl" style="margin-top:12px;cursor:pointer">Adapter log</summary><div id="log"></div>
+    <button id="cpBtn" style="margin-top:8px">Copy log</button></details>
+</section>
+
+</main>
+
+<script>
+{
+// ---------- PID definitions (US units) ----------
+const C2F = c => c * 9 / 5 + 32;
+const PIDS = {
+  '0C': {k:'rpm',   f:b => (b[0]*256 + b[1]) / 4, fast:true},
+  '0D': {k:'spd',   f:b => b[0] * 0.621371, fast:true},
+  '10': {k:'maf',   f:b => (b[0]*256 + b[1]) / 100, fast:true},
+  '11': {k:'thr',   f:b => b[0] * 100 / 255, fast:true},
+  '04': {k:'load',  f:b => b[0] * 100 / 255, fast:true},
+  '05': {k:'clt',   f:b => C2F(b[0] - 40)},
+  '0F': {k:'iat',   f:b => C2F(b[0] - 40)},
+  '2F': {k:'fuel',  f:b => b[0] * 100 / 255},
+  '0B': {k:'map',   f:b => b[0] * 0.145038},
+  '0E': {k:'adv',   f:b => b[0] / 2 - 64},
+  '5C': {k:'oil',   f:b => C2F(b[0] - 40)},
+  '46': {k:'amb',   f:b => C2F(b[0] - 40)},
+};
+const TILES = [
+  {k:'clt',  n:'Coolant',   u:'°F', d:0, warn:v => v > 230 ? 'bad' : v > 220 ? 'warn' : ''},
+  {k:'volt', n:'Battery',   u:'V',  d:1, warn:v => v < 11.8 || v > 15.2 ? 'bad' : v < 12.2 ? 'warn' : ''},
+  {k:'fuel', n:'Fuel level',u:'%',  d:0, warn:v => v < 12 ? 'warn' : ''},
+  {k:'iat',  n:'Intake air',u:'°F', d:0},
+  {k:'thr',  n:'Throttle',  u:'%',  d:0},
+  {k:'load', n:'Engine load',u:'%', d:0},
+  {k:'maf',  n:'Airflow',   u:'g/s',d:1},
+  {k:'map',  n:'Manifold',  u:'psi',d:1},
+  {k:'adv',  n:'Timing',    u:'°',  d:1},
+  {k:'oil',  n:'Oil temp',  u:'°F', d:0, warn:v => v > 260 ? 'bad' : ''},
+  {k:'amb',  n:'Outside',   u:'°F', d:0},
+  {k:'trip', n:'Trip avg',  u:'mpg',d:1},
+];
+document.getElementById('tiles').innerHTML = TILES.map(t =>
+  `<div class="tile" id="t_${t.k}"><div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div></div>`).join('');
+
+// ---------- UI helpers ----------
+const $ = id => document.getElementById(id);
+const S = {};                    // latest values
+let trip = {gal:0, mi:0, t:0};
+function setStatus(txt, cls){ $('stTxt').textContent = txt; $('dot').className = cls || ''; }
+function log(s){ const L = $('log'); L.textContent = (L.textContent + s + '\n').slice(-4000); L.scrollTop = 1e9; }
+function render(){
+  const rpm = S.rpm;
+  $('v_rpm').textContent = rpm == null ? '–' : Math.round(rpm).toLocaleString();
+  $('arc').setAttribute('stroke-dasharray', `${Math.min(100, (rpm||0) / 70)} 100`);   // 0–7000 rpm
+  $('arc').setAttribute('stroke', (rpm||0) > 5600 ? '#ff5d5d' : '#3ee0b5');
+  $('v_spd').textContent = S.spd == null ? '–' : Math.round(S.spd);
+  // instant MPG from MAF (gasoline, stoichiometric 14.7:1, 6.17 lb/gal)
+  let mpg = null;
+  if (S.maf != null && S.spd != null) {
+    const gph = S.maf * 3600 / (14.7 * 6.17 * 453.592);
+    if (gph > 0.05) mpg = S.spd / gph;
+    const now = performance.now();
+    if (trip.t) { const h = (now - trip.t) / 3.6e6; trip.gal += gph * h; trip.mi += S.spd * h; }
+    trip.t = now;
+    if (trip.gal > 0.005) S.trip = trip.mi / trip.gal;
+  }
+  $('v_mpg_big').textContent = mpg == null ? '– mpg' : (S.spd < 1 ? 'idle' : Math.min(99, mpg).toFixed(1) + ' mpg');
+  for (const t of TILES) {
+    const v = S[t.k], el = $('t_' + t.k);
+    $('v_' + t.k).textContent = v == null ? '–' : v.toFixed(t.d);
+    el.className = 'tile' + (supported && t.k in KEYPID && !supported.has(KEYPID[t.k]) ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
+  }
+}
+const KEYPID = Object.fromEntries(Object.entries(PIDS).map(([p, d]) => [d.k, p]));
+function showNote(html){ $('note').innerHTML = html; $('note').style.display = 'block'; }
+
+// ---------- Bluetooth LE transport ----------
+// Common BLE UART services used by ELM327-style OBD2 adapters (Vgate, Veepeak, OBDLink, Vlinker, clones)
+const SERVICES = [
+  '0000fff0-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+  '0000ae30-0000-1000-8000-00805f9b34fb',
+  '0000ffb0-0000-1000-8000-00805f9b34fb',
+  '0000ffc0-0000-1000-8000-00805f9b34fb',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  '0000fee7-0000-1000-8000-00805f9b34fb',
+  '0000fee0-0000-1000-8000-00805f9b34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '0000ffd0-0000-1000-8000-00805f9b34fb',
+  '0000abf0-0000-1000-8000-00805f9b34fb',
+];
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' timed out')), ms))]);
+let dev, txChar, rxBuf = '', pending = null, chain = Promise.resolve();
+let running = false, demo = false, supported = null, isCAN = true;
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+function onData(e){
+  rxBuf += dec.decode(e.target.value);
+  const i = rxBuf.indexOf('>');
+  if (i >= 0 && pending) {
+    const out = rxBuf.slice(0, i); rxBuf = rxBuf.slice(i + 1);
+    const p = pending; pending = null; clearTimeout(p.timer); p.resolve(out);
+  }
+}
+async function writeRaw(s){
+  const bytes = enc.encode(s);
+  for (let i = 0; i < bytes.length; i += 20) {
+    const chunk = bytes.slice(i, i + 20);
+    if (txChar.properties.writeWithoutResponse && txChar.writeValueWithoutResponse) await txChar.writeValueWithoutResponse(chunk);
+    else await txChar.writeValue(chunk);
+  }
+}
+function sendNow(cmd, ms){
+  return new Promise((resolve, reject) => {
+    rxBuf = '';
+    pending = {resolve, timer: setTimeout(() => { pending = null; reject(new Error('timeout: ' + cmd)); }, ms)};
+    writeRaw(cmd + '\r').catch(err => { if (pending) { clearTimeout(pending.timer); pending = null; } reject(err); });
+  });
+}
+// serialize all commands — ELM327 handles one at a time
+function cmd(c, ms = 2500){
+  const p = chain.then(() => sendNow(c, ms)).then(r => {
+    const lines = r.split(/[\r\n]+/).map(s => s.trim()).filter(s => s && s !== c && !/^SEARCHING/i.test(s));
+    return lines;
+  });
+  chain = p.catch(() => {});
+  return p;
+}
+function pidBytes(lines, pid){
+  for (const l of lines) {
+    const h = l.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+    const i = h.indexOf('41' + pid);
+    if (i >= 0) { const b = []; for (let j = i + 4; j + 1 < h.length; j += 2) b.push(parseInt(h.substr(j, 2), 16)); return b; }
+  }
+  return null;
+}
+
+async function connect(){
+  if (!navigator.bluetooth) {
+    showNote('This browser can\'t use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> browser from the App Store (Safari and Chrome on iOS don\'t support Web Bluetooth). On Android, use Chrome. You can still tap <b>Demo</b>.');
+    return;
+  }
+  stopAll();
+  try {
+    setStatus('Choose your adapter…', 'busy');
+    dev = await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: SERVICES});
+    dev.addEventListener('gattserverdisconnected', () => { running = false; setStatus('Disconnected', 'err'); setBtns(false); });
+    log('Picked: ' + (dev.name || '(no name)') + ' id ' + dev.id);
+    setStatus('Connecting to ' + (dev.name || 'adapter') + '…', 'busy');
+    let server;
+    for (let a = 1; a <= 3 && !server; a++) {
+      try { log('GATT connect attempt ' + a); server = await withTimeout(dev.gatt.connect(), 12000, 'GATT connect'); }
+      catch (e) { log('  ' + e.message); await new Promise(r => setTimeout(r, 800)); }
+    }
+    if (!server) throw new Error('Adapter didn\'t accept the Bluetooth connection. Close other OBD apps (Car Scanner etc.) and unplug/replug the adapter.');
+    log('GATT connected');
+    // list every service we're allowed to see, with characteristic properties
+    let svcs = [];
+    try { svcs = await withTimeout(server.getPrimaryServices(), 8000, 'Service list'); }
+    catch (e) { log('getPrimaryServices: ' + e.message); for (const u of SERVICES) { try { svcs.push(await server.getPrimaryService(u)); } catch {} } }
+    log('Services found: ' + (svcs.length ? '' : 'none of the known OBD ones'));
+    let rx = null; txChar = null;
+    for (const svc of svcs) {
+      let chars = [];
+      try { chars = await svc.getCharacteristics(); } catch (e) { log(' ' + svc.uuid + ' chars: ' + e.message); continue; }
+      log(' ' + svc.uuid);
+      for (const c of chars) { const p = c.properties; log('   ' + c.uuid.slice(4, 8) + ' ' + ['read','write','writeWithoutResponse','notify','indicate'].filter(k => p[k]).join(',')); }
+      const n = chars.find(c => c.properties.notify || c.properties.indicate);
+      const w = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+      if (n && w && !rx) { rx = n; txChar = w; log('  → using this service'); }
+    }
+    if (!rx || !txChar) throw new Error('Connected, but no OBD serial service found. Tap Copy log and send it to me.');
+    await rx.startNotifications();
+    rx.addEventListener('characteristicvaluechanged', onData);
+    log('Notifications on; sending ATZ');
+    await initElm();
+    setBtns(true);
+    keepAwake();
+    running = true; poll();
+  } catch (e) {
+    log('Error: ' + e.name + ': ' + e.message);
+    $('logBox').open = true;
+    setStatus(e.name === 'NotFoundError' ? 'No adapter chosen' : e.message, 'err');
+  }
+}
+
+async function initElm(){
+  setStatus('Initializing adapter…', 'busy');
+  try { log('ATZ → ' + (await cmd('ATZ', 5000)).join(' ')); }
+  catch { // some clones don't send a prompt after reset
+    log('ATZ: no reply, trying ATI');
+    try { log('ATI → ' + (await cmd('ATI', 4000)).join(' ')); }
+    catch { throw new Error('Connected, but the adapter never answered. Tap Copy log and send it to me.'); }
+  }
+  for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT1', 'ATSP0']) log(c + ' → ' + (await cmd(c)).join(' '));
+  setStatus('Talking to the van…', 'busy');
+  const r = await cmd('0100', 12000);
+  log('0100 → ' + r.join(' '));
+  if (r.some(l => /UNABLE|NO DATA|ERROR|STOPPED/i.test(l))) throw new Error('No reply from the van — is the ignition on?');
+  supported = new Set();
+  for (const base of ['00', '20', '40']) {
+    const b = base === '00' ? pidBytes(r, '00') : pidBytes(await cmd('01' + base, 4000), base);
+    if (!b || b.length < 4) break;
+    for (let i = 0; i < 32; i++) if (b[i >> 3] & (0x80 >> (i & 7))) supported.add((parseInt(base, 16) + i + 1).toString(16).toUpperCase().padStart(2, '0'));
+  }
+  const dp = (await cmd('ATDPN')).join('');
+  isCAN = /[6-9]$/.test(dp.replace(/[^0-9A-C]/gi, ''));
+  log('Protocol ' + dp + (isCAN ? ' (CAN)' : '') + ' · supported: ' + [...supported].join(' '));
+  setStatus('Live · ' + (dev.name || 'adapter'), 'on');
+}
+
+async function poll(){
+  const fast = Object.keys(PIDS).filter(p => PIDS[p].fast && supported.has(p));
+  const slow = Object.keys(PIDS).filter(p => !PIDS[p].fast && supported.has(p));
+  slow.push('VOLT');
+  let si = 0, misses = 0;
+  while (running) {
+    const batch = [...fast, slow[si++ % slow.length]];
+    for (const p of batch) {
+      if (!running) return;
+      try {
+        if (p === 'VOLT') {
+          const v = parseFloat((await cmd('ATRV')).join('').replace(/[^0-9.]/g, ''));
+          if (!isNaN(v)) S.volt = v;
+        } else {
+          const b = pidBytes(await cmd('01' + p), p);
+          if (b && b.length) S[PIDS[p].k] = PIDS[p].f(b);
+        }
+        misses = 0;
+      } catch (e) {
+        log(e.message);
+        if (++misses > 8) { setStatus('Adapter stopped responding', 'err'); running = false; return; }
+      }
+    }
+    render();
+  }
+}
+
+// ---------- trouble codes ----------
+function decodeDTC(h){ const n = parseInt(h[0], 16); return 'PCBU'[n >> 2] + (n & 3) + h.slice(1); }
+function parseDTCs(lines){
+  const codes = new Set();
+  const multi = lines.some(l => /^[0-9A-F]:/i.test(l));
+  const chunks = multi ? [lines.filter(l => /:/.test(l)).map(l => l.split(':')[1]).join('')] : lines;
+  for (let h of chunks) {
+    h = h.replace(/[^0-9A-F]/gi, '').toUpperCase();
+    const i = h.indexOf('43'); if (i < 0) continue;
+    h = h.slice(i + 2 + (isCAN ? 2 : 0));
+    for (let j = 0; j + 4 <= h.length; j += 4) { const c = h.substr(j, 4); if (c !== '0000') codes.add(decodeDTC(c)); }
+  }
+  return [...codes];
+}
+async function readCodes(){
+  const L = $('dtcList');
+  L.innerHTML = '<li class="lbl">Reading…</li>';
+  if (demo) { L.innerHTML = '<li><b>P0456</b>Evap system small leak (sample)</li>'; return; }
+  try {
+    const lines = await cmd('03', 6000);
+    log('03 → ' + lines.join(' | '));
+    const codes = /NO DATA/i.test(lines.join('')) ? [] : parseDTCs(lines);
+    L.innerHTML = codes.length
+      ? codes.map(c => `<li><b>${c}</b><a style="color:var(--acc)" href="https://www.google.com/search?q=${c}+2017+Ram+ProMaster" target="_blank" rel="noopener">look up</a></li>`).join('')
+      : '<li>No stored codes 👍</li>';
+  } catch (e) { L.innerHTML = '<li>Couldn\'t read codes: ' + e.message + '</li>'; }
+}
+async function clearCodes(){
+  $('confirm').style.display = 'none';
+  if (demo) { $('dtcList').innerHTML = '<li>Codes cleared (demo)</li>'; return; }
+  try { const r = await cmd('04', 6000); log('04 → ' + r.join(' ')); $('dtcList').innerHTML = '<li>' + (r.some(l => /44/.test(l)) ? 'Codes cleared.' : 'Van replied: ' + r.join(' ')) + '</li>'; }
+  catch (e) { $('dtcList').innerHTML = '<li>Clear failed: ' + e.message + '</li>'; }
+}
+
+// ---------- demo mode ----------
+let demoTimer;
+function startDemo(){
+  stopAll(); demo = true; supported = null; setBtns(true);
+  setStatus('Demo · simulated data', 'busy');
+  const t0 = performance.now();
+  demoTimer = setInterval(() => {
+    const t = (performance.now() - t0) / 1000, w = (Math.sin(t / 6) + 1) / 2;
+    S.spd = 20 + 45 * w; S.rpm = 750 + 2600 * w + 300 * Math.sin(t * 1.7);
+    S.thr = 8 + 40 * w; S.load = 20 + 50 * w; S.maf = 4 + 30 * w * w;
+    S.clt = 196 + 3 * Math.sin(t / 9); S.iat = 88; S.fuel = 62; S.volt = 14.1 + .1 * Math.sin(t);
+    S.map = 4 + 9 * w; S.adv = 12 + 14 * (1 - w); S.oil = 214; S.amb = 41;
+    render();
+  }, 250);
+}
+function stopAll(){
+  running = false; demo = false; clearInterval(demoTimer);
+  trip = {gal:0, mi:0, t:0}; for (const k in S) delete S[k];
+  if (dev && dev.gatt.connected) dev.gatt.disconnect();
+}
+function setBtns(on){ $('rBtn').disabled = $('xBtn').disabled = !on; }
+async function keepAwake(){ try { await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (running || demo)) keepAwake(); });
+
+$('cBtn').addEventListener('click', connect);
+$('dBtn').addEventListener('click', () => { startDemo(); keepAwake(); });
+$('rBtn').addEventListener('click', readCodes);
+$('xBtn').addEventListener('click', () => { $('confirm').style.display = 'block'; });
+$('xNo').addEventListener('click', () => { $('confirm').style.display = 'none'; });
+$('xYes').addEventListener('click', clearCodes);
+$('cpBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('log').textContent); $('cpBtn').textContent = 'Copied'; }
+  catch { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); $('cpBtn').textContent = 'Selected — tap Copy'; }
+  setTimeout(() => $('cpBtn').textContent = 'Copy log', 2500);
+});
+if (!navigator.bluetooth) showNote('Bluetooth isn\'t available in this browser. On iPhone, open this page in the free <b>Bluefy</b> browser. Tap <b>Demo</b> to preview.');
+render();
+}
+</script>
+</body>
+</html>

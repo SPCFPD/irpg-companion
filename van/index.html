@@ -179,9 +179,10 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 </style>
 <section class="card" id="scan">
   <h2>Tire pressure scan</h2>
-  <p>Parked, engine running or ignition on. Asks each module on the van for its readings. Read-only: it never changes settings or clears anything. Takes about 3–8 minutes; then tap Copy results and send them to Claude.</p>
+  <p>Parked, engine running or ignition on. Read-only: it only asks for readings and never changes settings or clears anything. <b>Body computer scan</b> looks deep in the module most likely to hold tire pressures (about 10–15 minutes; keep the screen on and Bluefy open). Then tap Copy results and send them to Claude.</p>
   <div class="row">
-    <button id="sBtn" disabled>Start scan</button>
+    <button id="bBtn" disabled class="pri">Body computer scan</button>
+    <button id="sBtn" disabled>Full scan</button>
     <button id="sStop" disabled>Stop</button>
     <button id="sCopy">Copy results</button>
   </div>
@@ -630,11 +631,57 @@ function joinFrames(lines){
 }
 async function q(c, ms = 1500){ try { return await cmd(c, ms); } catch { return null; } }
 const answered = r => r && r.length && !r.some(l => /NO DATA|CAN ERROR|BUFFER FULL|STOPPED|BUS|^\?$/i.test(l));
-// flag replies holding 4+ 16-bit numbers in the range of tire pressures in millibar (1500–8000)
+// flag replies holding 4+ neighbouring values that look like tire pressures:
+// 16-bit mbar (2500–8000), 16-bit kPa or 0.1 psi (250–800), or 8-bit (80–250, e.g. kPa/4 or 25 mbar steps)
 function tireFlag(h, start){
-  let n = 0;
-  for (let i = start; i + 4 <= h.length; i += 4) { const v = parseInt(h.substr(i, 4), 16); if (v >= 1500 && v <= 8000) n++; }
-  return n >= 4 ? '   ◀ possible tire pressures' : '';
+  const b = (h.slice(start).match(/../g) || []).map(x => parseInt(x, 16));
+  const runs = (vals, lo, hi) => {
+    for (let i = 0; i + 4 <= vals.length; i++) {
+      const w = vals.slice(i, i + 4);
+      if (w.every(v => v >= lo && v <= hi) && Math.max(...w) / Math.min(...w) < 1.35) return true;
+    }
+    return false;
+  };
+  for (const off of [0, 1]) {
+    const w16 = [];
+    for (let i = off; i + 1 < b.length; i += 2) w16.push(b[i] * 256 + b[i + 1]);
+    if (runs(w16, 2500, 8000) || runs(w16, 250, 800)) return '   ◀ possible tire pressures';
+  }
+  return runs(b, 80, 250) ? '   ◀ maybe tire pressures (1-byte)' : '';
+}
+async function readRange(id, reqs, label, base, span){
+  await q('ATSHDA' + id + 'F1');
+  let hits = 0;
+  for (const [ri, c] of reqs.entries()) {
+    if (scanStop) break;
+    if (ri % 8 === 0) prog(`${label} · ${ri}/${reqs.length} · ${hits} readings found`, base + ri / reqs.length * span);
+    const r = await q(c);
+    if (!answered(r)) continue;
+    const h = joinFrames(r), pos = (parseInt(c[0] + c[1], 16) + 0x40).toString(16).toUpperCase();
+    if (h.startsWith(pos)) { hits++; slog(`  ${id} ${c}: ${h}${tireFlag(h, c.length)}`); }
+  }
+}
+// focused scan of the body computer (module 40), where the ProMaster keeps tire data
+async function bodyScan(){
+  if (demo || !txChar) { prog('Connect to the van first.', 0); return; }
+  if (S.spd > 0) { prog('Park the van first — the scan only runs at 0 mph.', 0); return; }
+  if (H.def !== 'DB33F1') { prog('This van uses 11-bit CAN; send Claude the adapter log.', 0); return; }
+  scanning = true; scanStop = false; running = false;
+  $('sBtn').disabled = $('bBtn').disabled = true; $('sStop').disabled = false;
+  await chain;
+  scanText = ''; slog('Body computer deep scan · ' + new Date().toLocaleString());
+  try {
+    await q('ATAT0'); await q('ATST19');
+    const reqs = [];
+    const add = (from, to) => { for (let i = from; i <= to; i++) reqs.push('22' + i.toString(16).toUpperCase().padStart(4, '0')); };
+    add(0x0100, 0x01FF); add(0x2100, 0x2FFF); add(0x3000, 0x30FF); add(0xD000, 0xD0FF); add(0x0200, 0x0FFF);
+    await readRange('40', reqs, 'Body computer', 0, 1);
+    slog(scanStop ? 'Scan stopped.' : 'Scan finished.');
+    prog(scanStop ? 'Stopped. Tap Copy results and send them to Claude.' : 'Done. Tap Copy results and send them to Claude.', 1);
+  } catch (e) { slog('Scan error: ' + e.message); prog('Scan error — tap Copy results and send them to Claude.', 1); }
+  await q('ATST32'); await q('ATAT1'); await q('ATSH' + H.def);
+  scanning = false; $('sBtn').disabled = $('bBtn').disabled = false; $('sStop').disabled = true;
+  if (dev && dev.gatt.connected) { running = true; poll(); }
 }
 async function tireScan(){
   if (demo || !txChar) { prog('Connect to the van first.', 0); return; }
@@ -689,7 +736,7 @@ async function tireScan(){
     prog(scanStop ? 'Stopped. Tap Copy results and send them to Claude.' : 'Done. Tap Copy results and send them to Claude.', 1);
   } catch (e) { slog('Scan error: ' + e.message); prog('Scan error — tap Copy results and send them to Claude.', 1); }
   await q('ATST32'); await q('ATAT1'); await q('ATSH' + H.def);
-  scanning = false; $('sBtn').disabled = false; $('sStop').disabled = true;
+  scanning = false; $('sBtn').disabled = $('bBtn').disabled = false; $('sStop').disabled = true;
   if (dev && dev.gatt.connected) { running = true; poll(); }
 }
 
@@ -861,7 +908,7 @@ function stopAll(){
   ext = {}; extOk = {};
   if (dev && dev.gatt.connected) dev.gatt.disconnect();
 }
-function setBtns(on){ $('rBtn').disabled = $('xBtn').disabled = !on; $('sBtn').disabled = !on || demo || scanning; }
+function setBtns(on){ $('rBtn').disabled = $('xBtn').disabled = !on; $('sBtn').disabled = $('bBtn').disabled = !on || demo || scanning; }
 async function keepAwake(){ try { await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (running || demo)) keepAwake(); });
 
@@ -872,6 +919,7 @@ $('xBtn').addEventListener('click', () => { $('confirm').style.display = 'block'
 $('xNo').addEventListener('click', () => { $('confirm').style.display = 'none'; });
 $('xYes').addEventListener('click', clearCodes);
 $('sBtn').addEventListener('click', tireScan);
+$('bBtn').addEventListener('click', bodyScan);
 $('sStop').addEventListener('click', () => { scanStop = true; $('sStop').disabled = true; });
 $('sCopy').addEventListener('click', async () => {
   const txt = scanText || 'No scan yet.';

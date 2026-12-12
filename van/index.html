@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0b0f14;--panel:#141b23;--line:#243040;--ink:#e9eef3;--dim:#7d8b9a;--acc:#3ee0b5;--warn:#ffcc4d;--bad:#ff5d5d}
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#141b23;--line:#243040;--ink:#e9eef3;--dim:#b3bfcc;--acc:#3ee0b5;--warn:#ffcc4d;--bad:#ff5d5d}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:radial-gradient(120% 60% at 50% -10%,#14304a 0%,transparent 60%),radial-gradient(80% 50% at 100% 30%,#1b1638 0%,transparent 60%),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .num{font-family:"Space Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -63,10 +63,10 @@ body.tv #tv{display:block}
 .live .tile.big{grid-column:span 2}.live .tile.big .v{font-size:40px}
 @media(max-width:600px){.live{grid-template-columns:repeat(3,minmax(0,1fr))}.live .tile.big:first-child{grid-column:span 2}.live .tile.big:nth-child(2){grid-column:span 1}.live .tile.big:nth-child(2) .v{font-size:34px}}
 .tile.go{cursor:pointer}
-.tile .gol{color:var(--acc);font-size:12px;margin-top:2px}
+.tile .gol{color:var(--acc);font-size:14px;font-weight:600;margin-top:2px}
 .chc{margin-bottom:10px;padding:12px 10px 10px}
 .chc h2{font:700 16px "Space Grotesk",sans-serif;margin:0 4px 2px}
-.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);padding:2px 4px 4px}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:14px;font-weight:600;color:var(--dim);padding:2px 4px 4px}
 .leg i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
 .ch{display:block;width:100%;touch-action:none;cursor:crosshair}
 #chT{height:180px}#chR,#chS{height:110px}
@@ -120,7 +120,7 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 .gauge svg{width:100%;height:auto;display:block}
 .gauge .read{position:absolute;inset:auto 0 1% 0;text-align:center}
 .big{font-size:clamp(40px,11vw,58px);font-weight:700;line-height:1}
-.lbl{color:var(--dim);font-size:13px}
+.lbl{color:var(--dim);font-size:15px;font-weight:600;letter-spacing:.1px}
 .trio{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin-top:8px;text-align:center}
 .trio > div{background:#0c121a;border:1px solid #1f2b3a;border-radius:16px;padding:10px 4px}
 .trio .n{font-size:clamp(24px,7vw,34px);font-weight:700;line-height:1.05}
@@ -149,16 +149,17 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:16px}
 .tile{position:relative;background:linear-gradient(165deg,#19232f,#111821);border:1.5px solid #243244;border-radius:20px;padding:12px 14px;box-shadow:0 6px 18px #0006;transition:border-color .4s,box-shadow .4s}
 .tile .v{font-size:30px;font-weight:700;line-height:1.1}
-.tile .u{color:var(--dim);font-size:14px;margin-left:3px;font-weight:400}
+.tile .u{color:var(--dim);font-size:15px;margin-left:3px;font-weight:600}
 .tile.ok{border-color:#2f8f74;box-shadow:0 0 0 1px #3ee0b522,0 6px 18px #0006}
 .tile.warn{border-color:#c99a2a;box-shadow:0 0 14px #ffcc4d33,0 6px 18px #0006}.tile.warn .v{color:var(--warn)}
 .tile.bad{border-color:#d84a4a;box-shadow:0 0 16px #ff5d5d44,0 6px 18px #0006}.tile.bad .v{color:var(--bad)}
 .tile.na{opacity:.35}
-.tile .dl{position:absolute;right:10px;top:10px;width:58px;height:34px}
+.tile .dl{position:absolute;right:10px;top:36px;width:58px;height:34px}
 .tile .dl path{fill:none;stroke-width:6;stroke-linecap:round}
 .tile .dl .tr{stroke:#223042}
-.tile.has-dl .lbl{padding-right:58px}
-.tile .dls{position:absolute;right:6px;top:37px;width:66px;text-align:center;white-space:nowrap;font:700 12px "Space Grotesk",sans-serif;color:var(--ink)}
+.tile.has-dl .v{padding-right:62px}
+.tile.has-dl{padding-bottom:24px}
+.tile .dls{position:absolute;right:6px;top:63px;width:66px;text-align:center;white-space:nowrap;font:700 12px "Space Grotesk",sans-serif;color:var(--ink)}
 </style>
 <section class="grid" id="tiles"></section>
 <style>
@@ -428,7 +429,7 @@ function autoOpen(){
     const a = Math.PI - Math.PI * i / 14, major = i % 2 === 0, r1 = 69, r2 = major ? 62 : 65;
     const x = r => (100 + r * Math.cos(a)).toFixed(1), y = r => (108 - r * Math.sin(a)).toFixed(1);
     h += `<line x1="${x(r1)}" y1="${y(r1)}" x2="${x(r2)}" y2="${y(r2)}" stroke="${i >= 12 ? '#ff5d5d' : '#4a5a6e'}" stroke-width="${major ? 1.6 : 1}"/>`;
-    if (major) h += `<text x="${x(96)}" y="${y(96)}" fill="${i >= 12 ? '#ff7a7a' : '#7d8b9a'}" font-size="8" text-anchor="middle" dominant-baseline="middle" font-family="Inter,sans-serif">${i / 2}</text>`;
+    if (major) h += `<text x="${x(96)}" y="${y(96)}" fill="${i >= 12 ? '#ff7a7a' : '#a9b5c2'}" font-size="8" text-anchor="middle" dominant-baseline="middle" font-family="Inter,sans-serif">${i / 2}</text>`;
   }
   document.getElementById('ticks').innerHTML = h;
 }
@@ -880,7 +881,7 @@ function canvasCtx(c){
   const w = c.clientWidth, h = c.clientHeight, d = window.devicePixelRatio || 1;
   if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
   const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-  g.font = '11px Inter, system-ui, sans-serif'; g.textBaseline = 'middle';
+  g.font = '600 12.5px Inter, system-ui, sans-serif'; g.textBaseline = 'middle';
   return [g, w, h];
 }
 function xOf(t, w, now){ return PAD.l + (t - (now - HIST_MS)) / HIST_MS * (w - PAD.l - PAD.r); }
@@ -899,7 +900,7 @@ function drawCharts(){
     }
     const Y = (ax, v) => { const a = ax === 'right' ? C.right : L; return bot - (Math.min(Math.max(v, a.min), a.max) - a.min) / (a.max - a.min) * (bot - top); };
     g.lineWidth = 1; g.strokeStyle = '#243040';
-    for (const v of L.ticks) { const y = Y('left', v); g.beginPath(); g.moveTo(PAD.l, y); g.lineTo(w - PAD.r, y); g.stroke(); g.fillStyle = '#7d8b9a'; g.textAlign = 'right'; g.fillText(L.fmt(v), PAD.l - 5, y); }
+    for (const v of L.ticks) { const y = Y('left', v); g.beginPath(); g.moveTo(PAD.l, y); g.lineTo(w - PAD.r, y); g.stroke(); g.fillStyle = '#a9b5c2'; g.textAlign = 'right'; g.fillText(L.fmt(v), PAD.l - 5, y); }
     if (C.right) for (const v of C.right.ticks) { g.fillStyle = C.right.color; g.textAlign = 'left'; g.fillText(C.right.fmt(v), w - PAD.r + 4, Y('right', v)); }
     // paused stretches (app in background, reconnecting, reload): soft band labelled "paused"
     for (let i = 1; i < hist.length; i++) {
@@ -925,8 +926,8 @@ function drawCharts(){
         else { sg.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.strokeStyle = sr.color; g.lineWidth = sr.w; g.lineJoin = 'round'; g.stroke(); }
       }
     }
-    if (C.id === 'chT' && !hist.some(p => p.tr != null)) { g.fillStyle = '#7d8b9a'; g.textAlign = 'center'; g.fillText(running || demo ? 'Waiting for transmission temperature…' : 'Connect to start recording', (w + PAD.l) / 2, h / 2); }
-    g.fillStyle = '#7d8b9a'; g.textAlign = 'center';
+    if (C.id === 'chT' && !hist.some(p => p.tr != null)) { g.fillStyle = '#a9b5c2'; g.textAlign = 'center'; g.fillText(running || demo ? 'Waiting for transmission temperature…' : 'Connect to start recording', (w + PAD.l) / 2, h / 2); }
+    g.fillStyle = '#a9b5c2'; g.textAlign = 'center';
     for (const m of [30, 20, 10, 0]) g.fillText(m ? `-${m} min` : 'now', Math.min(w - PAD.r - 10, Math.max(PAD.l + 14, X(now - m * 60000))), h - 7);
     if (cursorT != null) { const x = X(cursorT); g.strokeStyle = '#e9eef3'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bot); g.stroke(); }
   }

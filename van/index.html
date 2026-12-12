@@ -254,6 +254,7 @@ const TILES = [
 const trim = lim => v => Math.abs(v) > lim * 2 ? 'bad' : Math.abs(v) > lim ? 'warn' : '';
 const hm = v => `${Math.floor(v / 3600)}:${String(Math.floor(v / 60) % 60).padStart(2, '0')}`;
 const TILES2 = [
+  {k:'odo',   n:'Odometer',          u:'mi',   d:0, fmt:v => Math.round(v).toLocaleString()},
   {k:'frate', n:'Fuel use',          u:'gal/h',d:2},
   {k:'ltft1', n:'Fuel trim B1 long', u:'%',    d:1, warn:trim(10)},
   {k:'ltft2', n:'Fuel trim B2 long', u:'%',    d:1, warn:trim(10)},
@@ -271,7 +272,6 @@ const TILES2 = [
   {k:'aload', n:'Absolute load',     u:'%',    d:0},
   {k:'baro',  n:'Barometer',         u:'inHg', d:2},
   {k:'run',   n:'Engine run time',   u:'h:mm', fmt:hm},
-  {k:'odo',   n:'Odometer',          u:'mi',   d:0},
   {k:'clrmin',n:'Engine hours since cleared',u:'h',  fmt:v => (v / 60).toFixed(0)},
   {k:'warm',  n:'Warm-ups since cleared',    u:'',   d:0},
 ];
@@ -470,15 +470,19 @@ async function probeExt(){
     oilp: [
       {h:H.pcm, cmd:'22022A', f:b => b[0] * 150 / 225 - 1},    // ProMaster Forum (OBDLink user)
     ],
+    odo: supported.has('A6') || !H.abs ? [] : [
+      // ABS module reading 2008: 4-byte km count; matched the dash odometer within 18 mi on the scan
+      {h:H.abs, cmd:'222008', f:b => (b[0] * 16777216 + b[1] * 65536 + b[2] * 256 + b[3]) * 0.621371, ok:v => v > 0 && v < 1e6, n:4},
+    ],
   };
   for (const k in cands) {
     extOk[k] = false;
     for (const c of cands[k]) {
       try {
         const {b, raw} = await extRead(c);
-        const v = b && b.length >= (c.cmd === '22B010' ? 2 : 1) ? c.f(b) : null;
+        const v = b && b.length >= (c.n || (c.cmd === '22B010' ? 2 : 1)) ? c.f(b) : null;
         log(`${k}: ${c.h} ${c.cmd} → ${raw}` + (v != null ? ` = ${v.toFixed(1)}` : ''));
-        if (v != null && v > -40 && v < 330) { ext[k] = c; extOk[k] = true; S[k] = v; break; }
+        if (v != null && (c.ok || (x => x > -40 && x < 330))(v)) { ext[k] = c; extOk[k] = true; S[k] = v; break; }
       } catch (e) { log(`${k}: ${c.h} ${c.cmd} → ${e.message}`); }
     }
   }
@@ -556,7 +560,7 @@ async function initElm(){
   isCAN = /[6-9]$/.test(dp.replace(/[^0-9A-C]/gi, ''));
   log('Protocol ' + dp + (isCAN ? ' (CAN)' : '') + ' · supported: ' + [...supported].join(' '));
   const is29 = /[79]$/.test(dp.replace(/[^0-9A-C]/gi, ''));
-  H = is29 ? {pcm:'DA10F1', tcm:'DA18F1', def:'DB33F1'} : {pcm:'7E0', tcm:'7E1', def:'7DF'};
+  H = is29 ? {pcm:'DA10F1', tcm:'DA18F1', abs:'DA28F1', def:'DB33F1'} : {pcm:'7E0', tcm:'7E1', def:'7DF'};
   if (isCAN) { setStatus('Looking for transmission temp…', 'busy'); await probeExt(); }
   setStatus('Live · ' + (dev.name || 'adapter'), 'on');
 }
@@ -578,7 +582,7 @@ async function poll(){
           if (!isNaN(v)) S.volt = v;
         } else if (p.startsWith('X:')) {
           const k = p.slice(2), {b} = await extRead(ext[k]);
-          if (b && b.length) { const v = ext[k].f(b); if (v > -40 && v < 330) S[k] = v; }
+          if (b && b.length >= (ext[k].n || 1)) { const v = ext[k].f(b); if ((ext[k].ok || (x => x > -40 && x < 330))(v)) S[k] = v; }
         } else {
           const b = pidBytes(await cmd('01' + p), p);
           if (b && b.length) S[PIDS[p].k] = PIDS[p].f(b);

@@ -134,6 +134,7 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 .tile .dl path{fill:none;stroke-width:6;stroke-linecap:round}
 .tile .dl .tr{stroke:#223042}
 .tile.has-dl .lbl{padding-right:58px}
+.tile .dls{position:absolute;right:6px;top:37px;width:66px;text-align:center;white-space:nowrap;font:700 12px "Space Grotesk",sans-serif;color:var(--ink)}
 </style>
 <section class="grid" id="tiles"></section>
 <style>
@@ -240,7 +241,8 @@ const TILES = [
   {k:'fuel', n:'Fuel level',u:'%',  d:0, g:[0,100], warn:v => v < 12 ? 'warn' : ''},
   {k:'oil',  n:'Oil temp',  u:'°F', d:0, g:[100,280], warn:v => v > 260 ? 'bad' : ''},
   {k:'load', n:'Engine load',u:'%', d:0, g:[0,100], c:'#6f8cff'},
-  {k:'hp',   n:'Power (est.)',u:'hp', d:0, g:[0,280], c:'#7ee0ff'},
+  {k:'hp',   n:'Power (est.)',u:'hp', d:0, g:[0,280], c:'#7ee0ff', sub:v => Math.round(v / 280 * 100) + '%'},
+  {k:'inj',  n:'Injector (est.)',u:'%', d:0, g:[0,100], c:'#ff9f5a', warn:v => v > 95 ? 'bad' : v > 85 ? 'warn' : '', sub:() => S.ipw != null ? S.ipw.toFixed(1) + ' ms' : ''},
   {k:'thr',  n:'Throttle',  u:'%',  d:0, g:[0,100], c:'#c9a6ff'},
   {k:'trip', n:'Trip avg',  u:'mpg',d:1, g:[0,25], c:'#c9a6ff'},
   {k:'amb',  n:'Outside',   u:'°F', d:0},
@@ -277,7 +279,7 @@ for (const t of TILES2) t.extra = true;
 const ALL = [...TILES, ...TILES2];
 const ARCD = 'M6 31 A23 23 0 0 1 52 31';
 const tileHtml = t => `<div class="tile${t.go ? ' go' : ''}${t.g ? ' has-dl' : ''}" id="t_${t.k}"${t.go ? ' role="button" tabindex="0"' : ''}>` +
-  (t.g ? `<svg class="dl" viewBox="0 0 58 34" aria-hidden="true"><path class="tr" d="${ARCD}"/><path id="d_${t.k}" d="${ARCD}" pathLength="100" stroke-dasharray="0 100"/></svg>` : '') + `<div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div>${t.go ? '<div class="gol">tap for graph ›</div>' : ''}</div>`;
+  (t.g ? `<svg class="dl" viewBox="0 0 58 34" aria-hidden="true"><path class="tr" d="${ARCD}"/><path id="d_${t.k}" d="${ARCD}" pathLength="100" stroke-dasharray="0 100"/></svg>` : '') + (t.sub ? `<div class="dls" id="ds_${t.k}"></div>` : '') + `<div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div>${t.go ? '<div class="gol">tap for graph ›</div>' : ''}</div>`;
 document.getElementById('tiles').innerHTML = TILES.map(tileHtml).join('');
 document.getElementById('tiles2').innerHTML = TILES2.map(tileHtml).join('');
 
@@ -305,7 +307,13 @@ function render(){
     const T = S.iat != null ? (S.iat - 32) * 5 / 9 + 273.15 : 293;
     S.maf = S.mapk * 1000 * 0.0036 * (S.rpm / 120) * 0.85 * 0.028965 / (8.314 * T) * 1000;   // g/s, 3.6 L, VE 0.85
   }
-  S.hp = S.maf != null ? Math.min(300, S.maf * 1.2) : null;   // rough: ~1.2 hp per g/s of airflow
+  S.hp = S.maf != null ? Math.min(300, S.maf * 1.2) : null;
+  // injector duty/pulse estimate from airflow: fuel = air / AFR, spread over 6 injectors, one shot per 2 revs
+  if (S.maf != null && S.rpm > 300) {
+    const fuelPerInj = S.maf / (S.afr || 14.7) / 6;          // g/s per injector
+    S.inj = Math.min(100, fuelPerInj / 4.0 * 100);           // % of 4.0 g/s static flow
+    S.ipw = S.inj / 100 * 120000 / S.rpm;                    // ms open per engine cycle
+  } else { S.inj = S.ipw = null; }   // rough: ~1.2 hp per g/s of airflow
   // instant MPG from airflow (gasoline, stoichiometric 14.7:1, 6.17 lb/gal)
   let mpg = null;
   const realRate = supported && supported.has('5E');
@@ -339,6 +347,7 @@ function render(){
     if (t.g) {
       const d = $('d_' + t.k), f = v == null ? 0 : Math.max(0, Math.min(1, (v - t.g[0]) / (t.g[1] - t.g[0])));
       d.setAttribute('stroke-dasharray', `${(f * 100).toFixed(1)} 100`); d.style.visibility = f > 0 ? 'visible' : 'hidden';
+      if (t.sub) $('ds_' + t.k).textContent = v == null ? '' : t.sub(v);
       d.setAttribute('stroke', st === 'bad' ? '#ff5d5d' : st === 'warn' ? '#ffcc4d' : t.c || '#3ee0b5');
     }
   }

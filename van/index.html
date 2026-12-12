@@ -254,7 +254,7 @@ const TILES = [
 const trim = lim => v => Math.abs(v) > lim * 2 ? 'bad' : Math.abs(v) > lim ? 'warn' : '';
 const hm = v => `${Math.floor(v / 3600)}:${String(Math.floor(v / 60) % 60).padStart(2, '0')}`;
 const TILES2 = [
-  {k:'odo',   n:'Odometer',          u:'mi',   d:0, fmt:v => Math.round(v).toLocaleString()},
+  {k:'odo',   n:'Odometer',          u:'mi',   d:0, fmt:v => (Math.floor(v * 10) / 10).toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}), odo:true},
   {k:'frate', n:'Fuel use',          u:'gal/h',d:2},
   {k:'ltft1', n:'Fuel trim B1 long', u:'%',    d:1, warn:trim(10)},
   {k:'ltft2', n:'Fuel trim B2 long', u:'%',    d:1, warn:trim(10)},
@@ -279,7 +279,7 @@ for (const t of TILES2) t.extra = true;
 const ALL = [...TILES, ...TILES2];
 const ARCD = 'M6 31 A23 23 0 0 1 52 31';
 const tileHtml = t => `<div class="tile${t.go ? ' go' : ''}${t.g ? ' has-dl' : ''}" id="t_${t.k}"${t.go ? ' role="button" tabindex="0"' : ''}>` +
-  (t.g ? `<svg class="dl" viewBox="0 0 58 34" aria-hidden="true"><path class="tr" d="${ARCD}"/><path id="d_${t.k}" d="${ARCD}" pathLength="100" stroke-dasharray="0 100"/></svg>` : '') + (t.sub ? `<div class="dls" id="ds_${t.k}"></div>` : '') + `<div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div>${t.go ? '<div class="gol">tap for graph ›</div>' : ''}</div>`;
+  (t.g ? `<svg class="dl" viewBox="0 0 58 34" aria-hidden="true"><path class="tr" d="${ARCD}"/><path id="d_${t.k}" d="${ARCD}" pathLength="100" stroke-dasharray="0 100"/></svg>` : '') + (t.sub ? `<div class="dls" id="ds_${t.k}"></div>` : '') + `<div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div>${t.go ? '<div class="gol">tap for graph ›</div>' : ''}${t.odo ? '<div class="gol" id="odoNote"></div><form id="odoSet" hidden style="display:flex;gap:6px;margin-top:8px"><input id="odoIn" type="number" inputmode="numeric" placeholder="Dash miles" style="flex:1;min-width:0;font:16px Inter,sans-serif;padding:8px;border-radius:10px;border:1px solid #2f3e52;background:#0c121a;color:var(--ink)"><button id="odoOk" class="pri" style="padding:0 12px">Set</button></form>' : ''}</div>`;
 document.getElementById('tiles').innerHTML = TILES.map(tileHtml).join('');
 document.getElementById('tiles2').innerHTML = TILES2.map(tileHtml).join('');
 
@@ -288,6 +288,11 @@ const $ = id => document.getElementById(id);
 const S = {};                    // latest values
 let trip = {gal:0, mi:0, t:0};
 const TANK_GAL = 24;   // 2017 ProMaster
+// odometer: your dash reading (set once) + miles counted from the speed signal; never below the ABS module's stored snapshot
+let odoCal = null;
+try { odoCal = JSON.parse(localStorage.getItem('vanOdo')); } catch {}
+const saveOdo = () => { try { localStorage.setItem('vanOdo', JSON.stringify(odoCal)); } catch {} };
+setInterval(() => { if (odoCal && !demo) saveOdo(); }, 15000);
 let econ = {gal:0, mi:0};
 try { econ = JSON.parse(localStorage.getItem('vanEcon')) || econ; } catch {}
 setInterval(() => {
@@ -323,12 +328,19 @@ function render(){
     if (gph > 0.05) mpg = S.spd / gph;
     const now = performance.now();
     trip.h = null;
-    if (trip.t) { const h = (now - trip.t) / 3.6e6; trip.h = {gal: gph * h, mi: S.spd * h}; trip.gal += trip.h.gal; trip.mi += trip.h.mi; }
+    if (trip.t) { const h = (now - trip.t) / 3.6e6; trip.h = {gal: gph * h, mi: S.spd * h}; trip.gal += trip.h.gal; trip.mi += trip.h.mi; if (odoCal && !demo) odoCal.dist += trip.h.mi; }
     trip.t = now;
     if (trip.gal > 0.005) S.trip = trip.mi / trip.gal;
     if (!demo && trip.h) { econ.gal += trip.h.gal; econ.mi += trip.h.mi; }
   }
   S.mpg = mpg == null || S.spd < 1 ? null : Math.min(40, mpg);
+  if (!supported || !supported.has('A6')) {
+    if (odoCal) {
+      if (S.odoabs != null && S.odoabs > odoCal.base + odoCal.dist + 1) { odoCal = {base: S.odoabs, dist: 0}; saveOdo(); }
+      S.odo = odoCal.base + odoCal.dist;
+    } else S.odo = S.odoabs ?? null;
+  }
+  const on = $('odoNote'); if (on) on.textContent = odoCal ? 'tap to correct' : 'stored reading · tap to set';
   // range: fuel level x 24 gal tank x your average mpg (long-run if known, else this trip, else 15)
   const avg = econ.mi > 20 ? econ.mi / econ.gal : trip.mi > 3 ? trip.mi / trip.gal : 15;
   if (S.fuel != null) {
@@ -470,7 +482,7 @@ async function probeExt(){
     oilp: [
       {h:H.pcm, cmd:'22022A', f:b => b[0] * 150 / 225 - 1},    // ProMaster Forum (OBDLink user)
     ],
-    odo: supported.has('A6') || !H.abs ? [] : [
+    odoabs: supported.has('A6') || !H.abs ? [] : [
       // ABS module reading 2008: 4-byte km count; matched the dash odometer within 18 mi on the scan
       {h:H.abs, cmd:'222008', f:b => (b[0] * 16777216 + b[1] * 65536 + b[2] * 256 + b[3]) * 0.621371, ok:v => v > 0 && v < 1e6, n:4},
     ],
@@ -933,6 +945,18 @@ $('xNo').addEventListener('click', () => { $('confirm').style.display = 'none'; 
 $('xYes').addEventListener('click', clearCodes);
 $('sBtn').addEventListener('click', tireScan);
 $('bBtn').addEventListener('click', bodyScan);
+$('t_odo').style.cursor = 'pointer';
+$('t_odo').addEventListener('click', e => {
+  if (e.target.closest('#odoSet')) return;
+  const f = $('odoSet'); f.hidden = !f.hidden; f.style.display = f.hidden ? 'none' : 'flex';
+  if (!f.hidden) { $('odoIn').value = S.odo != null ? Math.floor(S.odo) : ''; $('odoIn').focus(); }
+});
+$('odoSet').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = parseFloat($('odoIn').value);
+  if (v > 0) { odoCal = {base: v, dist: 0}; saveOdo(); S.odo = v; render(); }
+  $('odoSet').hidden = true; $('odoSet').style.display = 'none';
+});
 $('sStop').addEventListener('click', () => { scanStop = true; $('sStop').disabled = true; });
 $('sCopy').addEventListener('click', async () => {
   const txt = scanText || 'No scan yet.';

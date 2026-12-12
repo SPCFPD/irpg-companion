@@ -26,6 +26,52 @@ main{max-width:900px;margin:0 auto;padding:12px 14px 40px}
 <main>
 
 <style>
+#tv{display:none}
+body.tv main > :not(#tv){display:none!important}
+body.tv #tv{display:block}
+#tv .bar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+#tv .bar h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
+#tvSt{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
+#tvSt i{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+#tvSt i.on{background:var(--acc)}#tvSt i.busy{background:var(--warn)}#tvSt i.err{background:var(--bad)}
+.live{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:12px}
+.live .tile{padding:10px}.live .tile .v{font-size:24px}
+.live .tile.big{grid-column:span 2}.live .tile.big .v{font-size:40px}
+.tile.go{cursor:pointer;border-color:#2c5c50}
+.tile .gol{float:right;color:var(--acc);font-size:12px}
+.chc{margin-bottom:10px;padding:12px 10px 10px}
+.chc h2{font:700 16px "Space Grotesk",sans-serif;margin:0 4px 2px}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);padding:2px 4px 4px}
+.leg i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+.ch{display:block;width:100%;touch-action:none;cursor:crosshair}
+#chT{height:180px}#chR,#chS{height:110px}
+#chRead{font-size:14px;padding:10px 12px;min-height:58px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#chRead.stk{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px #0008}
+#chRead b{font-family:"Space Grotesk",sans-serif}
+</style>
+<section id="tv">
+  <div class="bar"><button id="tvBack">‹ Dashboard</button><h1>Working hard</h1></div>
+  <div id="tvSt" style="margin:-4px 0 10px"><i id="tvDot"></i><span id="tvStTxt"></span></div>
+  <div class="live" id="live"></div>
+  <div class="card chc">
+    <h2>Temperatures · last 30 min</h2>
+    <div class="leg"><span><i style="border-color:#3ee0b5;border-top-width:3px"></i>Trans</span><span><i style="border-color:#ff9f5a"></i>Coolant</span><span><i style="border-color:#ffcc4d;border-top-style:dashed"></i>220 caution</span><span><i style="border-color:#ff5d5d;border-top-style:dashed"></i>240 hot</span></div>
+    <canvas class="ch" id="chT"></canvas>
+  </div>
+  <div class="card chc">
+    <h2>Engine effort</h2>
+    <div class="leg"><span><i style="border-color:#e9eef3"></i>RPM (left)</span><span><i style="border-color:#6f8cff;border-top-width:6px;opacity:.6"></i>Load % (right)</span></div>
+    <canvas class="ch" id="chR"></canvas>
+  </div>
+  <div class="card chc">
+    <h2>Speed and economy</h2>
+    <div class="leg"><span><i style="border-color:#e9eef3"></i>mph (left)</span><span><i style="border-color:#c9a6ff"></i>instant mpg (right)</span></div>
+    <canvas class="ch" id="chS"></canvas>
+  </div>
+  <div id="chRead" class="lbl">Tap or drag any graph to see every reading at that moment.</div>
+</section>
+
+<style>
 header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 #st{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;width:100%}
@@ -64,28 +110,10 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
   <div class="card spd">
     <div class="big num" id="v_spd">–</div><div class="lbl">mph</div>
     <div style="margin-top:12px" class="num" id="v_mpg_big">– mpg</div><div class="lbl">instant economy</div>
+    <div style="margin-top:10px" class="num" id="v_range">– mi</div><div class="lbl" id="rangeLbl">range (24 gal tank)</div>
   </div>
 </section>
 
-<style>
-#hist{margin-bottom:12px;padding:12px 10px 10px}
-#hist .hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:0 4px}
-#hist h2{font:700 18px "Space Grotesk",sans-serif;margin:0}
-.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);padding:2px 4px 4px}
-.leg i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
-.ch{display:block;width:100%;touch-action:none;cursor:crosshair}
-#chT{height:170px}#chR{height:110px;margin-top:4px}
-#chRead{font-size:14px;padding:8px 4px 0;min-height:28px}
-#chRead b{font-family:"Space Grotesk",sans-serif}
-</style>
-<section class="card" id="hist">
-  <div class="hd"><h2>Last 30 minutes</h2><span class="lbl">tap or drag the graph</span></div>
-  <div class="leg"><span><i style="border-color:#3ee0b5"></i>Trans temp °F</span><span><i style="border-color:#ffcc4d;border-top-style:dashed"></i>220 caution</span><span><i style="border-color:#ff5d5d;border-top-style:dashed"></i>240 hot</span></div>
-  <canvas class="ch" id="chT"></canvas>
-  <div class="leg" style="margin-top:6px"><span><i style="border-color:#e9eef3"></i>RPM</span><span><i style="border-color:#6f8cff;border-top-width:6px;opacity:.6"></i>Engine load %</span></div>
-  <canvas class="ch" id="chR"></canvas>
-  <div id="chRead" class="lbl">Tap a spot to see transmission temp, RPM, load and speed at that moment.</div>
-</section>
 
 <style>
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:16px}
@@ -191,48 +219,48 @@ const PIDS = {
   'A6': {k:'odo',   f:b => (b[0] * 16777216 + b[1] * 65536 + b[2] * 256 + b[3]) / 10 * 0.621371},
 };
 const TILES = [
+  {k:'trans',n:'Trans temp',u:'°F', d:0, go:true, warn:v => v > 240 ? 'bad' : v > 220 ? 'warn' : ''},
   {k:'clt',  n:'Coolant',   u:'°F', d:0, warn:v => v > 230 ? 'bad' : v > 220 ? 'warn' : ''},
-  {k:'trans',n:'Trans temp',u:'°F', d:0, warn:v => v > 240 ? 'bad' : v > 220 ? 'warn' : ''},
+  {k:'oilp', n:'Oil pressure',u:'psi',d:0, warn:v => S.rpm > 400 && v < 8 ? 'bad' : ''},
   {k:'volt', n:'Battery',   u:'V',  d:1, warn:v => v < 11.8 || v > 15.2 ? 'bad' : v < 12.2 ? 'warn' : ''},
   {k:'fuel', n:'Fuel level',u:'%',  d:0, warn:v => v < 12 ? 'warn' : ''},
-  {k:'iat',  n:'Intake air',u:'°F', d:0},
-  {k:'thr',  n:'Throttle',  u:'%',  d:0},
+  {k:'oil',  n:'Oil temp',  u:'°F', d:0, warn:v => v > 260 ? 'bad' : ''},
   {k:'load', n:'Engine load',u:'%', d:0},
-  {k:'maf',  n:'Airflow',   u:'g/s',d:1},
+  {k:'thr',  n:'Throttle',  u:'%',  d:0},
+  {k:'trip', n:'Trip avg',  u:'mpg',d:1},
+  {k:'amb',  n:'Outside',   u:'°F', d:0},
+  {k:'iat',  n:'Intake air',u:'°F', d:0},
   {k:'map',  n:'Manifold',  u:'psi',d:1},
   {k:'adv',  n:'Timing',    u:'°',  d:1},
-  {k:'oil',  n:'Oil temp',  u:'°F', d:0, warn:v => v > 260 ? 'bad' : ''},
-  {k:'amb',  n:'Outside',   u:'°F', d:0},
-  {k:'trip', n:'Trip avg',  u:'mpg',d:1},
+  {k:'maf',  n:'Airflow',   u:'g/s',d:1},
 ];
 const trim = lim => v => Math.abs(v) > lim * 2 ? 'bad' : Math.abs(v) > lim ? 'warn' : '';
 const hm = v => `${Math.floor(v / 3600)}:${String(Math.floor(v / 60) % 60).padStart(2, '0')}`;
 const TILES2 = [
-  {k:'oilp',  n:'Oil pressure',      u:'psi',  d:0, warn:v => S.rpm > 400 && v < 8 ? 'bad' : ''},
   {k:'frate', n:'Fuel use',          u:'gal/h',d:2},
-  {k:'stft1', n:'Fuel trim B1 short',u:'%',    d:1, warn:trim(15)},
   {k:'ltft1', n:'Fuel trim B1 long', u:'%',    d:1, warn:trim(10)},
-  {k:'stft2', n:'Fuel trim B2 short',u:'%',    d:1, warn:trim(15)},
   {k:'ltft2', n:'Fuel trim B2 long', u:'%',    d:1, warn:trim(10)},
+  {k:'stft1', n:'Fuel trim B1 short',u:'%',    d:1, warn:trim(15)},
+  {k:'stft2', n:'Fuel trim B2 short',u:'%',    d:1, warn:trim(15)},
+  {k:'milmi', n:'Miles with check-engine on',u:'mi', d:0, warn:v => v > 0 ? 'warn' : ''},
+  {k:'clrmi', n:'Miles since codes cleared', u:'mi', d:0},
+  {k:'cat',   n:'Catalyst temp',     u:'°F',   d:0, warn:v => v > 1600 ? 'bad' : ''},
   {k:'afr',   n:'Commanded air/fuel',u:':1',   d:1},
   {k:'o2s1',  n:'O2 bank 1 upstream',u:'V',    d:2},
-  {k:'o2s2',  n:'O2 bank 1 downstream',u:'V',  d:2},
   {k:'o2s5',  n:'O2 bank 2 upstream',u:'V',    d:2},
-  {k:'cat',   n:'Catalyst temp',     u:'°F',   d:0, warn:v => v > 1600 ? 'bad' : ''},
+  {k:'o2s2',  n:'O2 bank 1 downstream',u:'V',  d:2},
   {k:'pedal', n:'Gas pedal',         u:'%',    d:0},
   {k:'cthr',  n:'Throttle command',  u:'%',    d:0},
   {k:'aload', n:'Absolute load',     u:'%',    d:0},
   {k:'baro',  n:'Barometer',         u:'inHg', d:2},
   {k:'run',   n:'Engine run time',   u:'h:mm', fmt:hm},
   {k:'odo',   n:'Odometer',          u:'mi',   d:0},
-  {k:'clrmi', n:'Miles since codes cleared', u:'mi', d:0},
   {k:'clrmin',n:'Engine hours since cleared',u:'h',  fmt:v => (v / 60).toFixed(0)},
   {k:'warm',  n:'Warm-ups since cleared',    u:'',   d:0},
-  {k:'milmi', n:'Miles with check-engine on',u:'mi', d:0, warn:v => v > 0 ? 'warn' : ''},
 ];
 for (const t of TILES2) t.extra = true;
 const ALL = [...TILES, ...TILES2];
-const tileHtml = t => `<div class="tile" id="t_${t.k}"><div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div></div>`;
+const tileHtml = t => `<div class="tile${t.go ? ' go' : ''}" id="t_${t.k}"${t.go ? ' role="button" tabindex="0"' : ''}><div class="lbl">${t.n}${t.go ? '<span class="gol">graph ›</span>' : ''}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div></div>`;
 document.getElementById('tiles').innerHTML = TILES.map(tileHtml).join('');
 document.getElementById('tiles2').innerHTML = TILES2.map(tileHtml).join('');
 
@@ -240,6 +268,13 @@ document.getElementById('tiles2').innerHTML = TILES2.map(tileHtml).join('');
 const $ = id => document.getElementById(id);
 const S = {};                    // latest values
 let trip = {gal:0, mi:0, t:0};
+const TANK_GAL = 24;   // 2017 ProMaster
+let econ = {gal:0, mi:0};
+try { econ = JSON.parse(localStorage.getItem('vanEcon')) || econ; } catch {}
+setInterval(() => {
+  if (econ.mi > 500) { const k = 500 / econ.mi; econ.mi *= k; econ.gal *= k; }   // roughly the last 500 miles
+  try { localStorage.setItem('vanEcon', JSON.stringify(econ)); } catch {}
+}, 20000);
 function setStatus(txt, cls){ $('stTxt').textContent = txt; $('dot').className = cls || ''; }
 function log(s){ const L = $('log'); L.textContent = (L.textContent + s + '\n').slice(-4000); L.scrollTop = 1e9; }
 function render(){
@@ -262,9 +297,18 @@ function render(){
     if (!realRate) S.frate = gph;
     if (gph > 0.05) mpg = S.spd / gph;
     const now = performance.now();
-    if (trip.t) { const h = (now - trip.t) / 3.6e6; trip.gal += gph * h; trip.mi += S.spd * h; }
+    trip.h = null;
+    if (trip.t) { const h = (now - trip.t) / 3.6e6; trip.h = {gal: gph * h, mi: S.spd * h}; trip.gal += trip.h.gal; trip.mi += trip.h.mi; }
     trip.t = now;
     if (trip.gal > 0.005) S.trip = trip.mi / trip.gal;
+    if (!demo && trip.h) { econ.gal += trip.h.gal; econ.mi += trip.h.mi; }
+  }
+  S.mpg = mpg == null || S.spd < 1 ? null : Math.min(40, mpg);
+  // range: fuel level x 24 gal tank x your average mpg (long-run if known, else this trip, else 15)
+  const avg = econ.mi > 20 ? econ.mi / econ.gal : trip.mi > 3 ? trip.mi / trip.gal : 15;
+  if (S.fuel != null) {
+    $('v_range').textContent = '≈ ' + Math.round(S.fuel / 100 * TANK_GAL * avg) + ' mi';
+    $('rangeLbl').textContent = `range at ${avg.toFixed(1)} mpg avg`;
   }
   $('v_mpg_big').textContent = mpg == null ? '– mpg' : (S.spd < 1 ? 'idle' : Math.min(99, mpg).toFixed(1) + ' mpg');
   for (const t of ALL) {
@@ -273,8 +317,9 @@ function render(){
     const na = supported && v == null && ((t.k in KEYPID && !supported.has(KEYPID[t.k])) || extOk[t.k] === false);
     // core tiles dim when unavailable; extra tiles stay hidden until they have a reading
     const hide = t.extra && v == null;
-    el.className = 'tile' + (hide ? ' hide' : na ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
+    el.className = 'tile' + (t.go ? ' go' : '') + (hide ? ' hide' : na ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
   }
+  renderLive();
 }
 const KEYPID = Object.fromEntries(Object.entries(PIDS).map(([p, d]) => [d.k, p]));
 function showNote(html){ $('note').innerHTML = html; $('note').style.display = 'block'; }
@@ -599,18 +644,47 @@ async function tireScan(){
   if (dev && dev.gatt.connected) { running = true; poll(); }
 }
 
-// ---------- 30-minute history graphs ----------
+// ---------- "Working hard" page: live readings + 30-minute graphs ----------
 const HIST_MS = 30 * 60 * 1000, CAUTION = 220, HOT = 240;
 let hist = [], cursorT = null;
 function loadHist(){ try { hist = JSON.parse(localStorage.getItem('vanHist') || '[]').filter(p => Date.now() - p.t < HIST_MS); } catch { hist = []; } cursorT = null; }
 loadHist();
+const LIVE = [
+  {k:'trans', n:'Trans temp', u:'°F', d:0, big:true}, {k:'clt', n:'Coolant', u:'°F', d:0},
+  {k:'oilp', n:'Oil pressure', u:'psi', d:0}, {k:'rpm', n:'RPM', u:'', fmt:v => Math.round(v).toLocaleString()},
+  {k:'load', n:'Load', u:'%', d:0}, {k:'thr', n:'Throttle', u:'%', d:0}, {k:'spd', n:'Speed', u:'mph', d:0},
+  {k:'mpg', n:'Instant', u:'mpg', d:1}, {k:'oil', n:'Oil temp', u:'°F', d:0}, {k:'volt', n:'Battery', u:'V', d:1},
+];
+const WARN = Object.fromEntries(TILES.filter(t => t.warn).map(t => [t.k, t.warn]));
+$('live').innerHTML = LIVE.map(t => `<div class="tile${t.big ? ' big' : ''}" id="L_${t.k}"><div class="lbl">${t.n}</div><div class="v num"><span id="Lv_${t.k}">–</span><span class="u">${t.u}</span></div></div>`).join('');
+function renderLive(){
+  if (!document.body.classList.contains('tv')) return;
+  for (const t of LIVE) {
+    const v = S[t.k], w = v != null && WARN[t.k] ? WARN[t.k](v) : '';
+    $('Lv_' + t.k).textContent = v == null ? '–' : t.fmt ? t.fmt(v) : v.toFixed(t.d);
+    $('L_' + t.k).className = 'tile' + (t.big ? ' big' : '') + (w ? ' ' + w : '') + (v == null && supported && t.k !== 'mpg' ? ' na' : '');
+  }
+  $('tvStTxt').textContent = $('stTxt').textContent; $('tvDot').className = $('dot').className;
+}
 function sample(){
   if (!(running || demo)) return;
-  hist.push({t: Date.now(), tr: S.trans ?? null, rpm: S.rpm ?? null, load: S.load ?? null, spd: S.spd ?? null});
+  hist.push({t: Date.now(), tr: S.trans ?? null, clt: S.clt ?? null, rpm: S.rpm ?? null, load: S.load ?? null,
+             spd: S.spd ?? null, mpg: S.mpg ?? null, oilp: S.oilp ?? null, thr: S.thr ?? null});
   const cut = Date.now() - HIST_MS;
   while (hist.length && hist[0].t < cut) hist.shift();
   drawCharts();
 }
+const PAD = {l: 38, r: 34, t: 8, b: 18};
+const CHARTS = [
+  {id:'chT', left:{auto:['tr','clt'], fmt:v => v + '°'}, lines:[[CAUTION, '#ffcc4d'], [HOT, '#ff5d5d']],
+   series:[{k:'clt', color:'#ff9f5a', w:1.8, ax:'left'}, {k:'tr', color:'#3ee0b5', w:2.8, ax:'left'}]},
+  {id:'chR', left:{min:0, max:6000, ticks:[0, 3000, 6000], fmt:v => v ? v / 1000 + 'k' : '0'},
+   right:{min:0, max:100, ticks:[0, 50, 100], fmt:v => v + '%', color:'#8fa3ff'},
+   series:[{k:'load', area:'rgba(111,140,255,.35)', ax:'right'}, {k:'rpm', color:'#e9eef3', w:1.6, ax:'left'}]},
+  {id:'chS', left:{min:0, max:80, ticks:[0, 40, 80], fmt:v => v},
+   right:{min:0, max:30, ticks:[0, 15, 30], fmt:v => v, color:'#c9a6ff'},
+   series:[{k:'spd', color:'#e9eef3', w:1.6, ax:'left'}, {k:'mpg', color:'#c9a6ff', w:1.6, ax:'right'}]},
+];
 function canvasCtx(c){
   const w = c.clientWidth, h = c.clientHeight, d = window.devicePixelRatio || 1;
   if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
@@ -618,64 +692,45 @@ function canvasCtx(c){
   g.font = '11px Inter, system-ui, sans-serif'; g.textBaseline = 'middle';
   return [g, w, h];
 }
-const PAD = {l: 38, r: 34, t: 8, b: 18};
 function xOf(t, w, now){ return PAD.l + (t - (now - HIST_MS)) / HIST_MS * (w - PAD.l - PAD.r); }
-function plotLine(g, pts, key, X, Y, color, width){
-  g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.beginPath();
-  let prev = null;
-  for (const p of pts) {
-    if (p[key] == null) { prev = null; continue; }
-    const x = X(p.t), y = Y(p[key]);
-    if (prev && p.t - prev.t < 15000) g.lineTo(x, y); else g.moveTo(x, y);
-    prev = p;
-  }
-  g.stroke();
-}
-function timeAxis(g, w, h, now){
-  g.fillStyle = '#7d8b9a'; g.textAlign = 'center';
-  for (const m of [30, 20, 10, 0]) g.fillText(m ? `-${m} min` : 'now', Math.min(w - 16, Math.max(PAD.l + 14, xOf(now - m * 60000, w, now))), h - 7);
-}
-function cursor(g, w, h, now){
-  if (cursorT == null) return;
-  const x = xOf(cursorT, w, now);
-  g.strokeStyle = '#e9eef3'; g.lineWidth = 1; g.setLineDash([]); g.beginPath(); g.moveTo(x, PAD.t); g.lineTo(x, h - PAD.b); g.stroke();
-}
 function drawCharts(){
+  if (!document.body.classList.contains('tv')) return;
   const now = Date.now();
-  // transmission temperature
-  {
-    const [g, w, h] = canvasCtx($('chT'));
-    const vals = hist.map(p => p.tr).filter(v => v != null);
-    const lo = Math.floor((Math.min(150, ...vals) - 5) / 10) * 10, hi = Math.ceil((Math.max(HOT + 10, ...vals) + 5) / 10) * 10;
-    const X = t => xOf(t, w, now), Y = v => PAD.t + (1 - (v - lo) / (hi - lo)) * (h - PAD.t - PAD.b);
-    g.fillStyle = '#7d8b9a'; g.textAlign = 'right'; g.strokeStyle = '#243040'; g.lineWidth = 1;
-    for (let v = Math.ceil(lo / 20) * 20; v <= hi; v += 20) { const y = Y(v); g.beginPath(); g.moveTo(PAD.l, y); g.lineTo(w - PAD.r, y); g.stroke(); g.fillText(v + '°', PAD.l - 5, y); }
-    g.setLineDash([6, 5]); g.lineWidth = 1.5;
-    for (const [v, c] of [[CAUTION, '#ffcc4d'], [HOT, '#ff5d5d']]) { g.strokeStyle = c; g.beginPath(); g.moveTo(PAD.l, Y(v)); g.lineTo(w - PAD.r, Y(v)); g.stroke(); }
-    g.setLineDash([]);
-    plotLine(g, hist, 'tr', X, Y, '#3ee0b5', 2.5);
-    if (!vals.length) { g.fillStyle = '#7d8b9a'; g.textAlign = 'center'; g.fillText(running || demo ? 'Waiting for transmission temperature…' : 'Connect to start recording', (w + PAD.l) / 2, h / 2); }
-    timeAxis(g, w, h, now); cursor(g, w, h, now);
-  }
-  // RPM line over engine-load area, same time axis
-  {
-    const [g, w, h] = canvasCtx($('chR'));
-    const X = t => xOf(t, w, now), bot = h - PAD.b, top = PAD.t;
-    const Yr = v => bot - Math.min(v, 6000) / 6000 * (bot - top), Yl = v => bot - v / 100 * (bot - top);
-    g.fillStyle = '#7d8b9a'; g.textAlign = 'right'; g.strokeStyle = '#243040'; g.lineWidth = 1;
-    for (const v of [0, 3000, 6000]) { const y = Yr(v); g.beginPath(); g.moveTo(PAD.l, y); g.lineTo(w - PAD.r, y); g.stroke(); g.fillText(v ? v / 1000 + 'k' : '0', PAD.l - 5, y); g.textAlign = 'left'; g.fillStyle = '#8fa3ff'; g.fillText(v / 60 + '%', w - PAD.r + 4, y); g.textAlign = 'right'; g.fillStyle = '#7d8b9a'; }
-    g.fillStyle = 'rgba(111,140,255,.35)'; g.beginPath();
-    let open = false, prev = null, lastX = 0;
-    for (const p of hist) {
-      if (p.load == null || (prev && p.t - prev.t >= 15000)) { if (open) { g.lineTo(lastX, bot); g.closePath(); open = false; } if (p.load == null) { prev = null; continue; } }
-      const x = X(p.t);
-      if (!open) { g.moveTo(x, bot); open = true; }
-      g.lineTo(x, Yl(p.load)); lastX = x; prev = p;
+  for (const C of CHARTS) {
+    const [g, w, h] = canvasCtx($(C.id));
+    if (!w) continue;
+    const bot = h - PAD.b, top = PAD.t, X = t => xOf(t, w, now);
+    let L = C.left;
+    if (L.auto) {
+      const vals = hist.flatMap(p => L.auto.map(k => p[k])).filter(v => v != null);
+      const lo = Math.floor((Math.min(150, ...vals) - 5) / 20) * 20, hi = Math.ceil((Math.max(HOT + 10, ...vals) + 5) / 20) * 20;
+      L = {...L, min: lo, max: hi, ticks: Array.from({length: (hi - lo) / 20 + 1}, (_, i) => lo + i * 20)};
     }
-    if (open) { g.lineTo(lastX, bot); g.closePath(); }
-    g.fill();
-    plotLine(g, hist, 'rpm', X, Yr, '#e9eef3', 1.6);
-    timeAxis(g, w, h, now); cursor(g, w, h, now);
+    const Y = (ax, v) => { const a = ax === 'right' ? C.right : L; return bot - (Math.min(Math.max(v, a.min), a.max) - a.min) / (a.max - a.min) * (bot - top); };
+    g.lineWidth = 1; g.strokeStyle = '#243040';
+    for (const v of L.ticks) { const y = Y('left', v); g.beginPath(); g.moveTo(PAD.l, y); g.lineTo(w - PAD.r, y); g.stroke(); g.fillStyle = '#7d8b9a'; g.textAlign = 'right'; g.fillText(L.fmt(v), PAD.l - 5, y); }
+    if (C.right) for (const v of C.right.ticks) { g.fillStyle = C.right.color; g.textAlign = 'left'; g.fillText(C.right.fmt(v), w - PAD.r + 4, Y('right', v)); }
+    g.setLineDash([6, 5]); g.lineWidth = 1.5;
+    for (const [v, c] of C.lines || []) { g.strokeStyle = c; g.beginPath(); g.moveTo(PAD.l, Y('left', v)); g.lineTo(w - PAD.r, Y('left', v)); g.stroke(); }
+    g.setLineDash([]);
+    for (const sr of C.series) {
+      const segs = []; let seg = null, prev = null;
+      for (const p of hist) {
+        if (p[sr.k] == null || (prev && p.t - prev.t > 15000)) { seg = null; }
+        if (p[sr.k] == null) { prev = null; continue; }
+        if (!seg) segs.push(seg = []);
+        seg.push([X(p.t), Y(sr.ax, p[sr.k])]); prev = p;
+      }
+      for (const sg of segs) {
+        g.beginPath();
+        if (sr.area) { g.moveTo(sg[0][0], bot); for (const [x, y] of sg) g.lineTo(x, y); g.lineTo(sg[sg.length - 1][0], bot); g.closePath(); g.fillStyle = sr.area; g.fill(); }
+        else { sg.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.strokeStyle = sr.color; g.lineWidth = sr.w; g.lineJoin = 'round'; g.stroke(); }
+      }
+    }
+    if (C.id === 'chT' && !hist.some(p => p.tr != null)) { g.fillStyle = '#7d8b9a'; g.textAlign = 'center'; g.fillText(running || demo ? 'Waiting for transmission temperature…' : 'Connect to start recording', (w + PAD.l) / 2, h / 2); }
+    g.fillStyle = '#7d8b9a'; g.textAlign = 'center';
+    for (const m of [30, 20, 10, 0]) g.fillText(m ? `-${m} min` : 'now', Math.min(w - PAD.r - 10, Math.max(PAD.l + 14, X(now - m * 60000))), h - 7);
+    if (cursorT != null) { const x = X(cursorT); g.strokeStyle = '#e9eef3'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bot); g.stroke(); }
   }
 }
 function pick(e){
@@ -684,16 +739,17 @@ function pick(e){
   const t = now - HIST_MS + Math.max(0, Math.min(1, frac)) * HIST_MS;
   let best = null;
   for (const p of hist) if (!best || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
-  if (!best || Math.abs(best.t - t) > 60000) { cursorT = null; $('chRead').textContent = 'No data recorded at that time.'; drawCharts(); return; }
-  cursorT = best.t;
+  if (!best || Math.abs(best.t - t) > 60000) { cursorT = null; $('chRead').classList.remove('stk'); $('chRead').textContent = 'No data recorded at that time.'; drawCharts(); return; }
+  cursorT = best.t; $('chRead').classList.add('stk');
   const ago = Math.round((now - best.t) / 60000), f = (v, d = 0) => v == null ? '–' : v.toFixed(d);
-  const trCls = best.tr >= HOT ? 'color:var(--bad)' : best.tr >= CAUTION ? 'color:var(--warn)' : '';
+  const col = (k, v) => { const w = v != null && WARN[k] ? WARN[k](v) : ''; return w === 'bad' ? 'color:var(--bad)' : w === 'warn' ? 'color:var(--warn)' : ''; };
   $('chRead').innerHTML = `<span class="lbl">${ago ? ago + ' min ago' : 'just now'} · ${new Date(best.t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</span><br>` +
-    `Trans <b style="${trCls}">${f(best.tr)}°F</b> · <b>${best.rpm == null ? '–' : Math.round(best.rpm).toLocaleString()}</b> rpm · load <b>${f(best.load)}%</b> · <b>${f(best.spd)}</b> mph`;
+    `Trans <b style="${col('trans', best.tr)}">${f(best.tr)}°F</b> · coolant <b style="${col('clt', best.clt)}">${f(best.clt)}°F</b> · oil <b>${f(best.oilp)}</b> psi<br>` +
+    `<b>${best.rpm == null ? '–' : Math.round(best.rpm).toLocaleString()}</b> rpm · load <b>${f(best.load)}%</b> · throttle <b>${f(best.thr)}%</b> · <b>${f(best.spd)}</b> mph · <b>${f(best.mpg, 1)}</b> mpg`;
   drawCharts();
 }
-for (const id of ['chT', 'chR']) {
-  const c = $(id);
+for (const C of CHARTS) {
+  const c = $(C.id);
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pick(e); });
   c.addEventListener('pointermove', e => { if (e.buttons) pick(e); });
 }
@@ -701,6 +757,19 @@ const chartRO = new ResizeObserver(() => drawCharts());
 chartRO.observe($('chT'));
 setInterval(sample, 2000);
 setInterval(() => { if (demo) return; try { localStorage.setItem('vanHist', JSON.stringify(hist)); } catch {} }, 20000);
+// page switching: #trans opens the "Working hard" page; Back returns to the dashboard
+let fromDash = false;
+function route(){
+  const on = location.hash === '#trans';
+  document.body.classList.toggle('tv', on);
+  window.scrollTo(0, 0);
+  if (on) { renderLive(); drawCharts(); }
+}
+window.addEventListener('hashchange', route);
+const openTrans = () => { fromDash = true; location.hash = 'trans'; };
+$('t_trans').addEventListener('click', openTrans);
+$('t_trans').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTrans(); } });
+$('tvBack').addEventListener('click', () => { if (fromDash) history.back(); else location.hash = ''; fromDash = false; });
 function demoHistory(){
   // 30 minutes of a sample mountain-pass climb so the graph has something to show in Demo
   const now = Date.now(); hist = [];
@@ -711,7 +780,9 @@ function demoHistory(){
     const load = climb ? 72 + 15 * Math.sin(m * 1.3) : crest ? 40 : 30 + 8 * Math.sin(m);
     const rpm = climb ? 3300 + 400 * Math.sin(m * 1.1) : 1900 + 150 * Math.sin(m * 2);
     tr += ((climb ? 236 : 170) - tr) * 0.006;
-    hist.push({t, tr, rpm, load, spd: climb ? 48 + 6 * Math.sin(m) : 62});
+    const spd = climb ? 48 + 6 * Math.sin(m) : 62;
+    hist.push({t, tr, rpm, load, spd, clt: climb ? 205 + 6 * Math.sin(m / 2) : 197, mpg: climb ? 8 + 2 * Math.sin(m) : 17 + 2 * Math.sin(m * 1.7),
+               oilp: climb ? 62 : 48, thr: climb ? 55 + 15 * Math.sin(m * 1.3) : 18});
   }
 }
 
@@ -764,6 +835,7 @@ $('cpBtn').addEventListener('click', async () => {
 });
 if (!navigator.bluetooth) showNote('Bluetooth isn\'t available in this browser. On iPhone, open this page in the free <b>Bluefy</b> browser. Tap <b>Demo</b> to preview.');
 render();
+route();
 }
 </script>
 </body>

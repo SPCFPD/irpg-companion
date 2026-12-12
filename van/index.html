@@ -500,53 +500,82 @@ async function probeExt(){
   }
 }
 
+let userStop = false, reconnecting = false;
 async function connect(){
   if (!navigator.bluetooth) {
     showNote('This browser can\'t use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> browser from the App Store (Safari and Chrome on iOS don\'t support Web Bluetooth). On Android, use Chrome. You can still tap <b>Demo</b>.');
     return;
   }
-  stopAll(); loadHist();
+  const wasDemo = demo;
+  stopAll(); if (wasDemo) loadHist();
+  userStop = false;
   try {
     setStatus('Choose your adapter…', 'busy');
     dev = await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: SERVICES});
-    dev.addEventListener('gattserverdisconnected', () => { running = false; setStatus('Disconnected', 'err'); setBtns(false); });
+    dev.addEventListener('gattserverdisconnected', onDrop);
     log('Picked: ' + (dev.name || '(no name)') + ' id ' + dev.id);
-    setStatus('Connecting to ' + (dev.name || 'adapter') + '…', 'busy');
-    let server;
-    for (let a = 1; a <= 3 && !server; a++) {
-      try { log('GATT connect attempt ' + a); server = await withTimeout(dev.gatt.connect(), 12000, 'GATT connect'); }
-      catch (e) { log('  ' + e.message); await new Promise(r => setTimeout(r, 800)); }
-    }
-    if (!server) throw new Error('Adapter didn\'t accept the Bluetooth connection. Close other OBD apps (Car Scanner etc.) and unplug/replug the adapter.');
-    log('GATT connected');
-    // list every service we're allowed to see, with characteristic properties
-    let svcs = [];
-    try { svcs = await withTimeout(server.getPrimaryServices(), 8000, 'Service list'); }
-    catch (e) { log('getPrimaryServices: ' + e.message); for (const u of SERVICES) { try { svcs.push(await server.getPrimaryService(u)); } catch {} } }
-    log('Services found: ' + (svcs.length ? '' : 'none of the known OBD ones'));
-    let rx = null; txChar = null;
-    for (const svc of svcs) {
-      let chars = [];
-      try { chars = await svc.getCharacteristics(); } catch (e) { log(' ' + svc.uuid + ' chars: ' + e.message); continue; }
-      log(' ' + svc.uuid);
-      for (const c of chars) { const p = c.properties; log('   ' + c.uuid.slice(4, 8) + ' ' + ['read','write','writeWithoutResponse','notify','indicate'].filter(k => p[k]).join(',')); }
-      const n = chars.find(c => c.properties.notify || c.properties.indicate);
-      const w = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
-      if (n && w && !rx) { rx = n; txChar = w; log('  → using this service'); }
-    }
-    if (!rx || !txChar) throw new Error('Connected, but no OBD serial service found. Tap Copy log and send it to me.');
-    await rx.startNotifications();
-    rx.addEventListener('characteristicvaluechanged', onData);
-    log('Notifications on; sending ATZ');
-    await initElm();
-    setBtns(true);
-    keepAwake();
-    running = true; poll();
+    await openDev();
   } catch (e) {
     log('Error: ' + e.name + ': ' + e.message);
     $('logBox').open = true;
     setStatus(e.name === 'NotFoundError' ? 'No adapter chosen' : e.message, 'err');
   }
+}
+// Bluetooth dropped (often because iOS paused the page): reconnect on our own, no adapter picker needed
+function onDrop(){
+  running = false; setBtns(false);
+  if (userStop) { setStatus('Disconnected', 'err'); return; }
+  setStatus('Connection lost — reconnecting…', 'busy');
+  autoReconnect();
+}
+async function autoReconnect(){
+  if (reconnecting || userStop || !dev) return;
+  reconnecting = true;
+  for (let i = 1; !userStop && !(dev.gatt.connected && running); i++) {
+    if (document.visibilityState !== 'visible') break;         // try again when you come back to the page
+    try { log('Reconnect attempt ' + i); await openDev(); break; }
+    catch (e) { log('  ' + e.message); setStatus(`Reconnecting… (try ${i})`, 'busy'); await new Promise(r => setTimeout(r, 3000)); }
+  }
+  reconnecting = false;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { saveHist(); return; }
+  if (dev && !userStop && !demo && !(dev.gatt.connected && running)) { setStatus('Reconnecting…', 'busy'); autoReconnect(); }
+});
+async function openDev(){
+  setStatus('Connecting to ' + (dev.name || 'adapter') + '…', 'busy');
+  let server;
+  for (let a = 1; a <= 3 && !server; a++) {
+    try { log('GATT connect attempt ' + a); server = await withTimeout(dev.gatt.connect(), 12000, 'GATT connect'); }
+    catch (e) { log('  ' + e.message); await new Promise(r => setTimeout(r, 800)); }
+  }
+  if (!server) throw new Error('Adapter didn\'t accept the Bluetooth connection. Close other OBD apps (Car Scanner etc.) and unplug/replug the adapter.');
+  log('GATT connected');
+  // list every service we're allowed to see, with characteristic properties
+  let svcs = [];
+  try { svcs = await withTimeout(server.getPrimaryServices(), 8000, 'Service list'); }
+  catch (e) { log('getPrimaryServices: ' + e.message); for (const u of SERVICES) { try { svcs.push(await server.getPrimaryService(u)); } catch {} } }
+  log('Services found: ' + (svcs.length ? '' : 'none of the known OBD ones'));
+  let rx = null; txChar = null;
+  for (const svc of svcs) {
+    let chars = [];
+    try { chars = await svc.getCharacteristics(); } catch (e) { log(' ' + svc.uuid + ' chars: ' + e.message); continue; }
+    log(' ' + svc.uuid);
+    for (const c of chars) { const p = c.properties; log('   ' + c.uuid.slice(4, 8) + ' ' + ['read','write','writeWithoutResponse','notify','indicate'].filter(k => p[k]).join(',')); }
+    const n = chars.find(c => c.properties.notify || c.properties.indicate);
+    const w = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+    if (n && w && !rx) { rx = n; txChar = w; log('  → using this service'); }
+  }
+  if (!rx || !txChar) throw new Error('Connected, but no OBD serial service found. Tap Copy log and send it to me.');
+  await rx.startNotifications();
+  rx.removeEventListener?.('characteristicvaluechanged', onData);
+  rx.addEventListener('characteristicvaluechanged', onData);
+  pending = null; rxBuf = ''; chain = Promise.resolve();
+  log('Notifications on; sending ATZ');
+  await initElm();
+  setBtns(true);
+  keepAwake();
+  running = true; poll();
 }
 
 async function initElm(){
@@ -602,7 +631,7 @@ async function poll(){
         misses = 0;
       } catch (e) {
         log(e.message);
-        if (++misses > 8) { setStatus('Adapter stopped responding', 'err'); running = false; return; }
+        if (++misses > 8) { running = false; setStatus('Adapter stopped responding — reconnecting…', 'busy'); try { dev.gatt.disconnect(); } catch {} setTimeout(() => { if (!userStop) autoReconnect(); }, 500); return; }
       }
     }
     render();
@@ -832,6 +861,13 @@ function drawCharts(){
     g.lineWidth = 1; g.strokeStyle = '#243040';
     for (const v of L.ticks) { const y = Y('left', v); g.beginPath(); g.moveTo(PAD.l, y); g.lineTo(w - PAD.r, y); g.stroke(); g.fillStyle = '#7d8b9a'; g.textAlign = 'right'; g.fillText(L.fmt(v), PAD.l - 5, y); }
     if (C.right) for (const v of C.right.ticks) { g.fillStyle = C.right.color; g.textAlign = 'left'; g.fillText(C.right.fmt(v), w - PAD.r + 4, Y('right', v)); }
+    // paused stretches (app in background, reconnecting, reload): soft band labelled "paused"
+    for (let i = 1; i < hist.length; i++) {
+      if (hist[i].t - hist[i - 1].t < 20000) continue;
+      const x1 = X(hist[i - 1].t), x2 = X(hist[i].t);
+      g.fillStyle = 'rgba(125,139,154,.10)'; g.fillRect(x1, top, x2 - x1, bot - top);
+      if (x2 - x1 > 34) { g.fillStyle = '#5f6d7c'; g.textAlign = 'center'; g.fillText('paused', (x1 + x2) / 2, top + 9); }
+    }
     g.setLineDash([6, 5]); g.lineWidth = 1.5;
     for (const [v, c] of C.lines || []) { g.strokeStyle = c; g.beginPath(); g.moveTo(PAD.l, Y('left', v)); g.lineTo(w - PAD.r, Y('left', v)); g.stroke(); }
     g.setLineDash([]);
@@ -879,7 +915,9 @@ for (const C of CHARTS) {
 const chartRO = new ResizeObserver(() => drawCharts());
 chartRO.observe($('chT'));
 setInterval(sample, 2000);
-setInterval(() => { if (demo) return; try { localStorage.setItem('vanHist', JSON.stringify(hist)); } catch {} }, 20000);
+function saveHist(){ if (demo) return; try { localStorage.setItem('vanHist', JSON.stringify(hist)); } catch {} }
+setInterval(saveHist, 5000);
+window.addEventListener('pagehide', saveHist);
 // page switching: #trans opens the "Working hard" page; Back returns to the dashboard
 let fromDash = false;
 function route(){
@@ -928,6 +966,7 @@ function startDemo(){
   }, 250);
 }
 function stopAll(){
+  userStop = true;
   running = false; demo = false; clearInterval(demoTimer);
   trip = {gal:0, mi:0, t:0}; for (const k in S) delete S[k];
   ext = {}; extOk = {};

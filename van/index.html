@@ -106,6 +106,29 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
     <button id="cpBtn" style="margin-top:8px">Copy log</button></details>
 </section>
 
+<style>
+#scan{margin-top:12px}
+#scan h2{font:700 18px "Space Grotesk",sans-serif;margin:0 0 6px}
+#scan p{color:var(--dim);font-size:14px;margin:0 0 10px}
+#scan .row{display:flex;gap:10px;flex-wrap:wrap}
+#scanProg{font-size:14px;margin:10px 0 0;min-height:20px}
+#scanBar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}
+#scanBar i{display:block;height:100%;width:0;background:var(--acc)}
+#scanOut{color:var(--dim);font-size:12px;white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:10px}
+</style>
+<section class="card" id="scan">
+  <h2>Tire pressure scan</h2>
+  <p>Parked, engine running or ignition on. Asks each module on the van for its readings. Read-only: it never changes settings or clears anything. Takes about 3–8 minutes; then tap Copy results and send them to Claude.</p>
+  <div class="row">
+    <button id="sBtn" disabled>Start scan</button>
+    <button id="sStop" disabled>Stop</button>
+    <button id="sCopy">Copy results</button>
+  </div>
+  <div id="scanProg"></div>
+  <div id="scanBar"><i id="scanFill"></i></div>
+  <div id="scanOut"></div>
+</section>
+
 </main>
 
 <script>
@@ -480,6 +503,82 @@ async function clearCodes(){
   catch (e) { $('dtcList').innerHTML = '<li>Clear failed: ' + e.message + '</li>'; }
 }
 
+// ---------- tire pressure / module scan (read-only: 3E, 22, 1A, 21 requests only) ----------
+let scanText = '', scanStop = false, scanning = false;
+const hx = n => n.toString(16).toUpperCase().padStart(2, '0');
+function slog(s){ scanText += s + '\n'; const o = $('scanOut'); o.textContent = scanText.slice(-6000); o.scrollTop = 1e9; }
+function prog(txt, frac){ $('scanProg').textContent = txt; $('scanFill').style.width = Math.round(frac * 100) + '%'; }
+const ascii = h => (h.match(/../g) || []).map(x => { const c = parseInt(x, 16); return c >= 32 && c < 127 ? String.fromCharCode(c) : '.'; }).join('');
+function joinFrames(lines){
+  const multi = lines.some(l => /^[0-9A-F]:/i.test(l));
+  const ls = multi ? lines.filter(l => l.includes(':')).map(l => l.split(':')[1]) : lines;
+  return ls.map(l => l.replace(/[^0-9A-F]/gi, '').toUpperCase()).join(multi ? '' : ' | ');
+}
+async function q(c, ms = 1500){ try { return await cmd(c, ms); } catch { return null; } }
+const answered = r => r && r.length && !r.some(l => /NO DATA|CAN ERROR|BUFFER FULL|STOPPED|BUS|^\?$/i.test(l));
+// flag replies holding 4+ 16-bit numbers in the range of tire pressures in millibar (1500–8000)
+function tireFlag(h, start){
+  let n = 0;
+  for (let i = start; i + 4 <= h.length; i += 4) { const v = parseInt(h.substr(i, 4), 16); if (v >= 1500 && v <= 8000) n++; }
+  return n >= 4 ? '   ◀ possible tire pressures' : '';
+}
+async function tireScan(){
+  if (demo || !txChar) { prog('Connect to the van first.', 0); return; }
+  if (S.spd > 0) { prog('Park the van first — the scan only runs at 0 mph.', 0); return; }
+  if (H.def !== 'DB33F1') { prog('This van uses 11-bit CAN; the scan only knows 29-bit so far. Send Claude the adapter log.', 0); return; }
+  scanning = true; scanStop = false; running = false;
+  $('sBtn').disabled = true; $('sStop').disabled = false;
+  await chain;
+  scanText = ''; slog('Van module scan · ' + new Date().toLocaleString() + ' · protocol 29-bit');
+  try {
+    await q('ATAT0'); await q('ATST19');   // short reply wait so empty addresses are quick
+    const found = [];
+    for (let a = 0; a < 256 && !scanStop; a++) {
+      if (a === 0xF1 || a === 0x33) continue;
+      const id = hx(a);
+      prog(`Looking for modules ${a + 1}/256 · found ${found.length}`, a / 256 * 0.3);
+      await q('ATSHDA' + id + 'F1');
+      let r = await q('3E00');
+      if (!answered(r)) r = await q('22F190');
+      if (answered(r)) { found.push(id); slog(`Module ${id} answered: ${r.join(' ')}`); }
+    }
+    slog('Modules found: ' + (found.join(' ') || 'none'));
+    await q('ATST32'); await q('ATAT1');
+    for (const [i, id] of found.entries()) {
+      if (scanStop) break;
+      prog(`Identifying module ${id}`, 0.3 + i / found.length * 0.1);
+      await q('ATSHDA' + id + 'F1');
+      for (const c of ['22F187', '22F18A', '22F18C', '22F197', '22F195', '1A87', '1A90', '1A91']) {
+        const r = await q(c, 2500);
+        if (answered(r)) { const h = joinFrames(r); if (!h.startsWith('7F')) slog(`  ${id} ${c}: ${h}  "${ascii(h.slice(c.length))}"`); }
+      }
+    }
+    // deep read of non-engine/transmission modules: KWP local IDs 21xx and UDS 22 20xx
+    const deep = found.filter(id => id !== '10' && id !== '18');
+    await q('ATAT0'); await q('ATST19');
+    for (const [mi, id] of deep.entries()) {
+      await q('ATSHDA' + id + 'F1');
+      const reqs = [];
+      for (let i = 0; i < 256; i++) reqs.push('21' + hx(i));
+      for (let i = 0; i < 256; i++) reqs.push('2220' + hx(i));
+      let hits = 0;
+      for (const [ri, c] of reqs.entries()) {
+        if (scanStop) break;
+        if (ri % 8 === 0) prog(`Reading module ${id} (${mi + 1}/${deep.length}) · ${ri}/${reqs.length} · ${hits} values`, 0.4 + (mi + ri / reqs.length) / deep.length * 0.6);
+        const r = await q(c);
+        if (!answered(r)) continue;
+        const h = joinFrames(r), pos = (parseInt(c[0] + c[1], 16) + 0x40).toString(16).toUpperCase();
+        if (h.startsWith(pos)) { hits++; slog(`  ${id} ${c}: ${h}${tireFlag(h, c.length)}`); }
+      }
+    }
+    slog(scanStop ? 'Scan stopped.' : 'Scan finished.');
+    prog(scanStop ? 'Stopped. Tap Copy results and send them to Claude.' : 'Done. Tap Copy results and send them to Claude.', 1);
+  } catch (e) { slog('Scan error: ' + e.message); prog('Scan error — tap Copy results and send them to Claude.', 1); }
+  await q('ATST32'); await q('ATAT1'); await q('ATSH' + H.def);
+  scanning = false; $('sBtn').disabled = false; $('sStop').disabled = true;
+  if (dev && dev.gatt.connected) { running = true; poll(); }
+}
+
 // ---------- demo mode ----------
 let demoTimer;
 function startDemo(){
@@ -504,7 +603,7 @@ function stopAll(){
   ext = {}; extOk = {};
   if (dev && dev.gatt.connected) dev.gatt.disconnect();
 }
-function setBtns(on){ $('rBtn').disabled = $('xBtn').disabled = !on; }
+function setBtns(on){ $('rBtn').disabled = $('xBtn').disabled = !on; $('sBtn').disabled = !on || demo || scanning; }
 async function keepAwake(){ try { await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (running || demo)) keepAwake(); });
 
@@ -514,6 +613,14 @@ $('rBtn').addEventListener('click', readCodes);
 $('xBtn').addEventListener('click', () => { $('confirm').style.display = 'block'; });
 $('xNo').addEventListener('click', () => { $('confirm').style.display = 'none'; });
 $('xYes').addEventListener('click', clearCodes);
+$('sBtn').addEventListener('click', tireScan);
+$('sStop').addEventListener('click', () => { scanStop = true; $('sStop').disabled = true; });
+$('sCopy').addEventListener('click', async () => {
+  const txt = scanText || 'No scan yet.';
+  try { await navigator.clipboard.writeText(txt); $('sCopy').textContent = 'Copied'; }
+  catch { const r = document.createRange(); r.selectNodeContents($('scanOut')); getSelection().removeAllRanges(); getSelection().addRange(r); $('sCopy').textContent = 'Selected — tap Copy'; }
+  setTimeout(() => $('sCopy').textContent = 'Copy results', 2500);
+});
 $('cpBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('log').textContent); $('cpBtn').textContent = 'Copied'; }
   catch { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); $('cpBtn').textContent = 'Selected — tap Copy'; }

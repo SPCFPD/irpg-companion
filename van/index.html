@@ -114,13 +114,14 @@ const PIDS = {
   '05': {k:'clt',   f:b => C2F(b[0] - 40)},
   '0F': {k:'iat',   f:b => C2F(b[0] - 40)},
   '2F': {k:'fuel',  f:b => b[0] * 100 / 255},
-  '0B': {k:'map',   f:b => b[0] * 0.145038},
+  '0B': {k:'mapk',  f:b => b[0]},   // kPa; shown as psi
   '0E': {k:'adv',   f:b => b[0] / 2 - 64},
   '5C': {k:'oil',   f:b => C2F(b[0] - 40)},
   '46': {k:'amb',   f:b => C2F(b[0] - 40)},
 };
 const TILES = [
   {k:'clt',  n:'Coolant',   u:'°F', d:0, warn:v => v > 230 ? 'bad' : v > 220 ? 'warn' : ''},
+  {k:'trans',n:'Trans temp',u:'°F', d:0, warn:v => v > 240 ? 'bad' : v > 220 ? 'warn' : ''},
   {k:'volt', n:'Battery',   u:'V',  d:1, warn:v => v < 11.8 || v > 15.2 ? 'bad' : v < 12.2 ? 'warn' : ''},
   {k:'fuel', n:'Fuel level',u:'%',  d:0, warn:v => v < 12 ? 'warn' : ''},
   {k:'iat',  n:'Intake air',u:'°F', d:0},
@@ -148,7 +149,13 @@ function render(){
   $('arc').setAttribute('stroke-dasharray', `${Math.min(100, (rpm||0) / 70)} 100`);   // 0–7000 rpm
   $('arc').setAttribute('stroke', (rpm||0) > 5600 ? '#ff5d5d' : '#3ee0b5');
   $('v_spd').textContent = S.spd == null ? '–' : Math.round(S.spd);
-  // instant MPG from MAF (gasoline, stoichiometric 14.7:1, 6.17 lb/gal)
+  if (S.mapk != null) S.map = S.mapk * 0.145038;
+  // No MAF sensor (3.6 Pentastar is speed-density): estimate airflow from MAP, RPM and intake temp
+  if (supported && !supported.has('10') && S.mapk != null && S.rpm != null) {
+    const T = S.iat != null ? (S.iat - 32) * 5 / 9 + 273.15 : 293;
+    S.maf = S.mapk * 1000 * 0.0036 * (S.rpm / 120) * 0.85 * 0.028965 / (8.314 * T) * 1000;   // g/s, 3.6 L, VE 0.85
+  }
+  // instant MPG from airflow (gasoline, stoichiometric 14.7:1, 6.17 lb/gal)
   let mpg = null;
   if (S.maf != null && S.spd != null) {
     const gph = S.maf * 3600 / (14.7 * 6.17 * 453.592);
@@ -162,7 +169,8 @@ function render(){
   for (const t of TILES) {
     const v = S[t.k], el = $('t_' + t.k);
     $('v_' + t.k).textContent = v == null ? '–' : v.toFixed(t.d);
-    el.className = 'tile' + (supported && t.k in KEYPID && !supported.has(KEYPID[t.k]) ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
+    const na = supported && v == null && ((t.k in KEYPID && !supported.has(KEYPID[t.k])) || extOk[t.k] === false);
+    el.className = 'tile' + (na ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
   }
 }
 const KEYPID = Object.fromEntries(Object.entries(PIDS).map(([p, d]) => [d.k, p]));
@@ -189,6 +197,8 @@ const SERVICES = [
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' timed out')), ms))]);
 let dev, txChar, rxBuf = '', pending = null, chain = Promise.resolve();
 let running = false, demo = false, supported = null, isCAN = true;
+// Manufacturer (mode 22) readings found on the ProMaster; probed on connect, first one that answers wins
+let H = {}, ext = {}, extOk = {};
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 function onData(e){
@@ -223,13 +233,45 @@ function cmd(c, ms = 2500){
   chain = p.catch(() => {});
   return p;
 }
-function pidBytes(lines, pid){
+function findBytes(lines, prefix){
   for (const l of lines) {
     const h = l.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
-    const i = h.indexOf('41' + pid);
-    if (i >= 0) { const b = []; for (let j = i + 4; j + 1 < h.length; j += 2) b.push(parseInt(h.substr(j, 2), 16)); return b; }
+    const i = h.indexOf(prefix);
+    if (i >= 0) { const b = []; for (let j = i + prefix.length; j + 1 < h.length; j += 2) b.push(parseInt(h.substr(j, 2), 16)); return b; }
   }
   return null;
+}
+const pidBytes = (lines, pid) => findBytes(lines, '41' + pid);
+async function extRead(e){
+  await cmd('ATSH' + e.h);
+  try {
+    const lines = await cmd(e.cmd, 2000);
+    const b = findBytes(lines, '6' + e.cmd.slice(1));
+    return {b, raw: lines.join(' ')};
+  } finally { await cmd('ATSH' + H.def).catch(() => {}); }
+}
+async function probeExt(){
+  const s8 = x => (x << 24) >> 24;
+  const cands = {
+    trans: [
+      {h:H.pcm, cmd:'22B010', f:b => (b[0] * 256 + b[1]) / 64},    // ScanGauge/UltraGauge ProMaster trans temp
+      {h:H.tcm, cmd:'221C44', f:b => s8(b[0]) * 1.8 + 32},
+    ],
+    oil: supported.has('5C') ? [] : [
+      {h:H.pcm, cmd:'220121', f:b => (b[0] - 64) * 1.8 + 32},
+    ],
+  };
+  for (const k in cands) {
+    extOk[k] = false;
+    for (const c of cands[k]) {
+      try {
+        const {b, raw} = await extRead(c);
+        const v = b && b.length >= (c.cmd === '22B010' ? 2 : 1) ? c.f(b) : null;
+        log(`${k}: ${c.h} ${c.cmd} → ${raw}` + (v != null ? ` = ${v.toFixed(1)}°F` : ''));
+        if (v != null && v > -40 && v < 330) { ext[k] = c; extOk[k] = true; S[k] = v; break; }
+      } catch (e) { log(`${k}: ${c.h} ${c.cmd} → ${e.message}`); }
+    }
+  }
 }
 
 async function connect(){
@@ -303,13 +345,18 @@ async function initElm(){
   const dp = (await cmd('ATDPN')).join('');
   isCAN = /[6-9]$/.test(dp.replace(/[^0-9A-C]/gi, ''));
   log('Protocol ' + dp + (isCAN ? ' (CAN)' : '') + ' · supported: ' + [...supported].join(' '));
+  const is29 = /[79]$/.test(dp.replace(/[^0-9A-C]/gi, ''));
+  H = is29 ? {pcm:'DA10F1', tcm:'DA18F1', def:'DB33F1'} : {pcm:'7E0', tcm:'7E1', def:'7DF'};
+  if (isCAN) { setStatus('Looking for transmission temp…', 'busy'); await probeExt(); }
   setStatus('Live · ' + (dev.name || 'adapter'), 'on');
 }
 
 async function poll(){
-  const fast = Object.keys(PIDS).filter(p => PIDS[p].fast && supported.has(p));
-  const slow = Object.keys(PIDS).filter(p => !PIDS[p].fast && supported.has(p));
-  slow.push('VOLT');
+  const noMaf = !supported.has('10');
+  const isFast = p => PIDS[p].fast || (noMaf && p === '0B');   // MAP drives the airflow estimate
+  const fast = Object.keys(PIDS).filter(p => isFast(p) && supported.has(p));
+  const slow = Object.keys(PIDS).filter(p => !isFast(p) && supported.has(p));
+  slow.push('VOLT', ...Object.keys(ext).map(k => 'X:' + k));
   let si = 0, misses = 0;
   while (running) {
     const batch = [...fast, slow[si++ % slow.length]];
@@ -319,6 +366,9 @@ async function poll(){
         if (p === 'VOLT') {
           const v = parseFloat((await cmd('ATRV')).join('').replace(/[^0-9.]/g, ''));
           if (!isNaN(v)) S.volt = v;
+        } else if (p.startsWith('X:')) {
+          const k = p.slice(2), {b} = await extRead(ext[k]);
+          if (b && b.length) { const v = ext[k].f(b); if (v > -40 && v < 330) S[k] = v; }
         } else {
           const b = pidBytes(await cmd('01' + p), p);
           if (b && b.length) S[PIDS[p].k] = PIDS[p].f(b);
@@ -377,6 +427,7 @@ function startDemo(){
     const t = (performance.now() - t0) / 1000, w = (Math.sin(t / 6) + 1) / 2;
     S.spd = 20 + 45 * w; S.rpm = 750 + 2600 * w + 300 * Math.sin(t * 1.7);
     S.thr = 8 + 40 * w; S.load = 20 + 50 * w; S.maf = 4 + 30 * w * w;
+    S.trans = 168 + 4 * Math.sin(t / 11);
     S.clt = 196 + 3 * Math.sin(t / 9); S.iat = 88; S.fuel = 62; S.volt = 14.1 + .1 * Math.sin(t);
     S.map = 4 + 9 * w; S.adv = 12 + 14 * (1 - w); S.oil = 214; S.amb = 41;
     render();
@@ -385,6 +436,7 @@ function startDemo(){
 function stopAll(){
   running = false; demo = false; clearInterval(demoTimer);
   trip = {gal:0, mi:0, t:0}; for (const k in S) delete S[k];
+  ext = {}; extOk = {};
   if (dev && dev.gatt.connected) dev.gatt.disconnect();
 }
 function setBtns(on){ $('rBtn').disabled = $('xBtn').disabled = !on; }

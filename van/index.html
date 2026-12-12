@@ -75,6 +75,13 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 .tile.na{opacity:.35}.tile.warn .v{color:var(--warn)}.tile.bad .v{color:var(--bad)}
 </style>
 <section class="grid" id="tiles"></section>
+<style>
+.more{font:700 18px "Space Grotesk",sans-serif;margin:4px 0 10px}
+.more small{font:400 13px Inter,sans-serif;color:var(--dim);margin-left:6px}
+.tile.hide{display:none}
+</style>
+<h2 class="more">More sensors<small>only what your van reports</small></h2>
+<section class="grid" id="tiles2"></section>
 
 <style>
 #codes h2{font:700 18px "Space Grotesk",sans-serif;margin:0 0 10px}
@@ -118,6 +125,27 @@ const PIDS = {
   '0E': {k:'adv',   f:b => b[0] / 2 - 64},
   '5C': {k:'oil',   f:b => C2F(b[0] - 40)},
   '46': {k:'amb',   f:b => C2F(b[0] - 40)},
+  // extra standard sensors (shown under "More sensors" only if the van reports them)
+  '06': {k:'stft1', f:b => (b[0] - 128) * 100 / 128},
+  '07': {k:'ltft1', f:b => (b[0] - 128) * 100 / 128},
+  '08': {k:'stft2', f:b => (b[0] - 128) * 100 / 128},
+  '09': {k:'ltft2', f:b => (b[0] - 128) * 100 / 128},
+  '14': {k:'o2s1',  f:b => b[0] / 200},
+  '15': {k:'o2s2',  f:b => b[0] / 200},
+  '18': {k:'o2s5',  f:b => b[0] / 200},
+  '1F': {k:'run',   f:b => b[0] * 256 + b[1]},
+  '21': {k:'milmi', f:b => (b[0] * 256 + b[1]) * 0.621371},
+  '30': {k:'warm',  f:b => b[0]},
+  '31': {k:'clrmi', f:b => (b[0] * 256 + b[1]) * 0.621371},
+  '33': {k:'baro',  f:b => b[0] * 0.2953},
+  '3C': {k:'cat',   f:b => C2F((b[0] * 256 + b[1]) / 10 - 40)},
+  '43': {k:'aload', f:b => (b[0] * 256 + b[1]) * 100 / 255},
+  '44': {k:'afr',   f:b => (b[0] * 256 + b[1]) * 2 / 65536 * 14.7},
+  '49': {k:'pedal', f:b => b[0] * 100 / 255},
+  '4C': {k:'cthr',  f:b => b[0] * 100 / 255},
+  '4E': {k:'clrmin',f:b => b[0] * 256 + b[1]},
+  '5E': {k:'frate', f:b => (b[0] * 256 + b[1]) / 20 * 0.264172},
+  'A6': {k:'odo',   f:b => (b[0] * 16777216 + b[1] * 65536 + b[2] * 256 + b[3]) / 10 * 0.621371},
 };
 const TILES = [
   {k:'clt',  n:'Coolant',   u:'°F', d:0, warn:v => v > 230 ? 'bad' : v > 220 ? 'warn' : ''},
@@ -134,8 +162,36 @@ const TILES = [
   {k:'amb',  n:'Outside',   u:'°F', d:0},
   {k:'trip', n:'Trip avg',  u:'mpg',d:1},
 ];
-document.getElementById('tiles').innerHTML = TILES.map(t =>
-  `<div class="tile" id="t_${t.k}"><div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div></div>`).join('');
+const trim = lim => v => Math.abs(v) > lim * 2 ? 'bad' : Math.abs(v) > lim ? 'warn' : '';
+const hm = v => `${Math.floor(v / 3600)}:${String(Math.floor(v / 60) % 60).padStart(2, '0')}`;
+const TILES2 = [
+  {k:'oilp',  n:'Oil pressure',      u:'psi',  d:0, warn:v => S.rpm > 400 && v < 8 ? 'bad' : ''},
+  {k:'frate', n:'Fuel use',          u:'gal/h',d:2},
+  {k:'stft1', n:'Fuel trim B1 short',u:'%',    d:1, warn:trim(15)},
+  {k:'ltft1', n:'Fuel trim B1 long', u:'%',    d:1, warn:trim(10)},
+  {k:'stft2', n:'Fuel trim B2 short',u:'%',    d:1, warn:trim(15)},
+  {k:'ltft2', n:'Fuel trim B2 long', u:'%',    d:1, warn:trim(10)},
+  {k:'afr',   n:'Commanded air/fuel',u:':1',   d:1},
+  {k:'o2s1',  n:'O2 bank 1 upstream',u:'V',    d:2},
+  {k:'o2s2',  n:'O2 bank 1 downstream',u:'V',  d:2},
+  {k:'o2s5',  n:'O2 bank 2 upstream',u:'V',    d:2},
+  {k:'cat',   n:'Catalyst temp',     u:'°F',   d:0, warn:v => v > 1600 ? 'bad' : ''},
+  {k:'pedal', n:'Gas pedal',         u:'%',    d:0},
+  {k:'cthr',  n:'Throttle command',  u:'%',    d:0},
+  {k:'aload', n:'Absolute load',     u:'%',    d:0},
+  {k:'baro',  n:'Barometer',         u:'inHg', d:2},
+  {k:'run',   n:'Engine run time',   u:'h:mm', fmt:hm},
+  {k:'odo',   n:'Odometer',          u:'mi',   d:0},
+  {k:'clrmi', n:'Miles since codes cleared', u:'mi', d:0},
+  {k:'clrmin',n:'Engine hours since cleared',u:'h',  fmt:v => (v / 60).toFixed(0)},
+  {k:'warm',  n:'Warm-ups since cleared',    u:'',   d:0},
+  {k:'milmi', n:'Miles with check-engine on',u:'mi', d:0, warn:v => v > 0 ? 'warn' : ''},
+];
+for (const t of TILES2) t.extra = true;
+const ALL = [...TILES, ...TILES2];
+const tileHtml = t => `<div class="tile" id="t_${t.k}"><div class="lbl">${t.n}</div><div class="v num"><span id="v_${t.k}">–</span><span class="u">${t.u}</span></div></div>`;
+document.getElementById('tiles').innerHTML = TILES.map(tileHtml).join('');
+document.getElementById('tiles2').innerHTML = TILES2.map(tileHtml).join('');
 
 // ---------- UI helpers ----------
 const $ = id => document.getElementById(id);
@@ -157,8 +213,10 @@ function render(){
   }
   // instant MPG from airflow (gasoline, stoichiometric 14.7:1, 6.17 lb/gal)
   let mpg = null;
-  if (S.maf != null && S.spd != null) {
-    const gph = S.maf * 3600 / (14.7 * 6.17 * 453.592);
+  const realRate = supported && supported.has('5E');
+  if ((realRate && S.frate != null || S.maf != null) && S.spd != null) {
+    const gph = realRate && S.frate != null ? S.frate : S.maf * 3600 / (14.7 * 6.17 * 453.592);
+    if (!realRate) S.frate = gph;
     if (gph > 0.05) mpg = S.spd / gph;
     const now = performance.now();
     if (trip.t) { const h = (now - trip.t) / 3.6e6; trip.gal += gph * h; trip.mi += S.spd * h; }
@@ -166,11 +224,13 @@ function render(){
     if (trip.gal > 0.005) S.trip = trip.mi / trip.gal;
   }
   $('v_mpg_big').textContent = mpg == null ? '– mpg' : (S.spd < 1 ? 'idle' : Math.min(99, mpg).toFixed(1) + ' mpg');
-  for (const t of TILES) {
+  for (const t of ALL) {
     const v = S[t.k], el = $('t_' + t.k);
-    $('v_' + t.k).textContent = v == null ? '–' : v.toFixed(t.d);
+    $('v_' + t.k).textContent = v == null ? '–' : t.fmt ? t.fmt(v) : v.toFixed(t.d);
     const na = supported && v == null && ((t.k in KEYPID && !supported.has(KEYPID[t.k])) || extOk[t.k] === false);
-    el.className = 'tile' + (na ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
+    // core tiles dim when unavailable; extra tiles stay hidden until they have a reading
+    const hide = t.extra && v == null;
+    el.className = 'tile' + (hide ? ' hide' : na ? ' na' : '') + (v != null && t.warn ? ' ' + t.warn(v) : '');
   }
 }
 const KEYPID = Object.fromEntries(Object.entries(PIDS).map(([p, d]) => [d.k, p]));
@@ -260,6 +320,9 @@ async function probeExt(){
     oil: supported.has('5C') ? [] : [
       {h:H.pcm, cmd:'220121', f:b => (b[0] - 64) * 1.8 + 32},
     ],
+    oilp: [
+      {h:H.pcm, cmd:'22022A', f:b => b[0] * 150 / 225 - 1},    // ProMaster Forum (OBDLink user)
+    ],
   };
   for (const k in cands) {
     extOk[k] = false;
@@ -267,7 +330,7 @@ async function probeExt(){
       try {
         const {b, raw} = await extRead(c);
         const v = b && b.length >= (c.cmd === '22B010' ? 2 : 1) ? c.f(b) : null;
-        log(`${k}: ${c.h} ${c.cmd} → ${raw}` + (v != null ? ` = ${v.toFixed(1)}°F` : ''));
+        log(`${k}: ${c.h} ${c.cmd} → ${raw}` + (v != null ? ` = ${v.toFixed(1)}` : ''));
         if (v != null && v > -40 && v < 330) { ext[k] = c; extOk[k] = true; S[k] = v; break; }
       } catch (e) { log(`${k}: ${c.h} ${c.cmd} → ${e.message}`); }
     }
@@ -337,7 +400,7 @@ async function initElm(){
   log('0100 → ' + r.join(' '));
   if (r.some(l => /UNABLE|NO DATA|ERROR|STOPPED/i.test(l))) throw new Error('No reply from the van — is the ignition on?');
   supported = new Set();
-  for (const base of ['00', '20', '40']) {
+  for (const base of ['00', '20', '40', '60', '80', 'A0']) {
     const b = base === '00' ? pidBytes(r, '00') : pidBytes(await cmd('01' + base, 4000), base);
     if (!b || b.length < 4) break;
     for (let i = 0; i < 32; i++) if (b[i >> 3] & (0x80 >> (i & 7))) supported.add((parseInt(base, 16) + i + 1).toString(16).toUpperCase().padStart(2, '0'));
@@ -359,7 +422,7 @@ async function poll(){
   slow.push('VOLT', ...Object.keys(ext).map(k => 'X:' + k));
   let si = 0, misses = 0;
   while (running) {
-    const batch = [...fast, slow[si++ % slow.length]];
+    const batch = [...fast, slow[si++ % slow.length], slow[si++ % slow.length]];
     for (const p of batch) {
       if (!running) return;
       try {
@@ -428,6 +491,8 @@ function startDemo(){
     S.spd = 20 + 45 * w; S.rpm = 750 + 2600 * w + 300 * Math.sin(t * 1.7);
     S.thr = 8 + 40 * w; S.load = 20 + 50 * w; S.maf = 4 + 30 * w * w;
     S.trans = 168 + 4 * Math.sin(t / 11);
+    S.oilp = 25 + 30 * w; S.stft1 = 2 * Math.sin(t * 2); S.ltft1 = -2.3; S.stft2 = 1.5 * Math.sin(t * 1.6); S.ltft2 = 1.2;
+    S.cat = 1100 + 200 * w; S.baro = 29.6; S.run = 754 + t; S.warm = 14; S.clrmi = 412;
     S.clt = 196 + 3 * Math.sin(t / 9); S.iat = 88; S.fuel = 62; S.volt = 14.1 + .1 * Math.sin(t);
     S.map = 4 + 9 * w; S.adv = 12 + 14 * (1 - w); S.oil = 214; S.amb = 41;
     render();

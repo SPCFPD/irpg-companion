@@ -98,15 +98,17 @@ body.tv #tv{display:block}
 </section>
 
 <style>
-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+header button{padding:0 13px}
+header h1{font:700 clamp(18px,5vw,22px)/1.1 "Space Grotesk",sans-serif;margin:0;flex:1;white-space:nowrap}
+header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2px 8px;border-radius:9px;font-size:15px;color:var(--acc);background:#3ee0b51f;border:1.5px solid #3ee0b566}
 #st{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;width:100%}
 #dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
 #dot.on{background:var(--acc)}#dot.busy{background:var(--warn)}#dot.err{background:var(--bad)}
 #note{display:none;background:#2a2210;border:1px solid #5c4a18;color:#ffe3a1;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:12px}
 </style>
 <header>
-  <h1>ProMaster live</h1>
+  <h1 id="title">ProMaster live</h1>
   <button id="cBtn" class="pri">Connect</button>
   <button id="dBtn">Demo</button>
   <div id="st"><span id="dot"></span><span id="stTxt">Not connected</span></div>
@@ -650,6 +652,7 @@ async function initElm(){
   const is29 = /[79]$/.test(dp.replace(/[^0-9A-C]/gi, ''));
   H = is29 ? {pcm:'DA10F1', tcm:'DA18F1', abs:'DA28F1', def:'DB33F1'} : {pcm:'7E0', tcm:'7E1', def:'7DF'};
   if (isCAN) { setStatus('Looking for transmission temp…', 'busy'); await probeExt(); }
+  try { await readVin(); } catch (e) { log('VIN: ' + e.message); }
   setStatus('Live · ' + (dev.name || 'adapter'), 'on');
 }
 
@@ -683,6 +686,32 @@ async function poll(){
     }
     render();
   }
+}
+
+// ---------- model year from the VIN (10th character) ----------
+const YEAR_CODES = 'ABCDEFGHJKLMNPRSTVWXY';   // 2010 = A … 2030 = Y (I, O, Q, U, Z unused)
+function vinYear(vin){
+  const i = YEAR_CODES.indexOf(vin[9]);
+  if (i >= 0) return 2010 + i;
+  if (/[1-9]/.test(vin[9])) return 2030 + +vin[9];
+  return null;
+}
+function showYear(y){ if (y) $('title').innerHTML = `<span class="yr">${+y}</span>ProMaster`; }
+try { showYear(+localStorage.getItem('vanYear')); } catch {}
+async function readVin(){
+  let vin = null;
+  const lines = await cmd('0902', 5000);                      // standard OBD2 VIN request
+  const h = joinFrames(lines), i = h.indexOf('4902');
+  if (i >= 0) vin = (ascii(h.slice(i + 6)).match(/[A-HJ-NPR-Z0-9]{17}/) || [])[0];
+  if (!vin && H.pcm) {                                          // fallback: engine computer's ID record (what the scan used)
+    await cmd('ATSH' + H.pcm);
+    try { const r = joinFrames(await cmd('1A90', 3000)), j = r.indexOf('5A90'); if (j >= 0) vin = (ascii(r.slice(j + 4)).match(/[A-HJ-NPR-Z0-9]{17}/) || [])[0]; }
+    finally { await cmd('ATSH' + H.def).catch(() => {}); }
+  }
+  if (!vin) { log('VIN: not reported'); return; }
+  const y = vinYear(vin);
+  log('VIN read · model year ' + (y || '?'));
+  if (y) { showYear(y); try { localStorage.setItem('vanYear', y); } catch {} }
 }
 
 // ---------- trouble codes ----------

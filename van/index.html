@@ -139,6 +139,12 @@ header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2
 .corner .n{font-size:clamp(30px,9vw,40px);font-weight:700;color:#fff}
 .corner.l{left:16px;text-align:left}.corner.r{right:16px;text-align:right}
 .corner.r .n{font-size:clamp(22px,6.5vw,28px);color:#9fd8ff}
+.spdrow{display:flex;align-items:flex-start;gap:8px}
+#lim{background:#f4f6f8;color:#111;border:2px solid #111;outline:2px solid #f4f6f8;border-radius:6px;width:40px;padding:3px 0 2px;text-align:center;line-height:1;margin-top:2px}
+#lim[hidden]{display:none}
+#lim span{display:block;font:800 6.5px/1.05 Inter,sans-serif;letter-spacing:.2px}
+#lim b{display:block;font-size:19px;font-weight:700;margin-top:1px}
+#v_spd.over{color:var(--warn)!important}#v_spd.way{color:var(--bad)!important}
 .gauge{position:relative;max-width:340px;margin:0 auto}
 .gauge svg{width:100%;height:auto;display:block}
 .gauge .read{position:absolute;inset:auto 0 1% 0;text-align:center}
@@ -165,7 +171,8 @@ header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2
     <div class="read"><div class="big num" id="v_rpm">–</div><div class="lbl">RPM</div></div>
     <div class="gear"><div class="num" id="v_gear">–</div><div class="lbl">gear</div></div>
   </div>
-  <div class="corner l"><div class="n num" id="v_spd">–</div><div class="lbl">mph</div></div>
+  <div class="corner l"><div class="spdrow"><div class="n num" id="v_spd">–</div>
+    <div id="lim" hidden title="Posted speed limit (OpenStreetMap)"><span>SPEED<br>LIMIT</span><b class="num" id="limN"></b></div></div><div class="lbl">mph</div></div>
   <div class="corner r"><div class="n num" id="v_ambTop">–</div><div class="lbl">outside °F</div></div>
   <div class="trio">
     <div class="s2"><div class="n num" id="v_mpg_big">–</div><div class="lbl">instant mpg</div></div>
@@ -188,12 +195,14 @@ header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2
 .tile .dl .tr{stroke:#223042}
 .tile.has-dl .v{padding-right:62px}
 .tile.has-dl{padding-bottom:24px}
-.tile.has-ic{background:radial-gradient(130px 110px at 100% 100%,color-mix(in srgb,var(--ac) 18%,transparent),transparent 72%),linear-gradient(165deg,#19232f,#111821);min-height:132px}
+.tile.has-ic{background:radial-gradient(130px 110px at 100% 100%,color-mix(in srgb,var(--ac) 18%,transparent),transparent 72%),linear-gradient(165deg,#19232f,#111821);min-height:104px}
 .tile.has-ic .lbl{color:color-mix(in srgb,var(--ac) 30%,#d6dee7)}
-.tile .ic{position:absolute;right:14px;bottom:12px;width:40px;height:40px;color:var(--ac);opacity:.95;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ac) 35%,transparent))}
+.tile .ic{position:absolute;right:20px;bottom:10px;width:36px;height:36px;color:var(--ac);opacity:.95;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ac) 35%,transparent))}
 .tile.has-ic .v{padding-right:52px}.tile.has-ic.has-dl .v{padding-right:62px}
-.tile.has-ic .dl{top:34px}
-.tile.has-ic .dls{top:60px}
+.tile.has-ic.has-dl{padding-bottom:12px}
+.tile.has-ic .dl{top:22px}
+.tile.has-ic .dls{top:auto;bottom:13px;right:62px;width:auto;font-size:14px;color:var(--ac)}
+.tile.has-ic.has-dl .ic{bottom:auto;top:50px}
 .tset{margin-top:8px;display:grid;gap:6px}.tset[hidden]{display:none}
 .tset .row{display:flex;gap:6px}.tset .row button{flex:1}
 .tset button{padding:0 10px;font-size:14px;min-height:40px}
@@ -783,7 +792,7 @@ function estGear(){
 
 // ---------- heading (GPS direction of travel) ----------
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-let hdgWatch = null, hdgLast = 0;
+let hdgWatch = null, hdgLast = null;
 function showHeading(deg, stale){
   if (deg == null) return;
   const d = ((deg % 360) + 360) % 360;
@@ -798,10 +807,64 @@ function showHeading(deg, stale){
     h += `<line x1="${(50 + r1 * Math.sin(a)).toFixed(1)}" y1="${(50 - r1 * Math.cos(a)).toFixed(1)}" x2="${(50 + r2 * Math.sin(a)).toFixed(1)}" y2="${(50 - r2 * Math.cos(a)).toFixed(1)}" stroke="${i === 0 ? '#ff6b6b' : major ? '#9fb0c2' : '#4a5c70'}" stroke-width="${major ? 2.2 : 1.2}"/>`;
   }
   document.getElementById('hdgTicks').innerHTML = h; }
+// ---------- speed limit from OpenStreetMap (Overpass API), looked up from GPS position ----------
+let gpsPos = null, lim = null, limAt = 0, limBusy = false, limFrom = null;
+function distM(a, b){ const R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r * Math.cos(a.lat * r); return R * Math.hypot(dLat, dLon); }
+function parseLimit(v){
+  if (!v) return null;
+  const m = String(v).match(/(\d+(?:\.\d+)?)\s*(mph)?/i);
+  if (!m) return null;
+  return m[2] ? Math.round(+m[1]) : Math.round(+m[1] * 0.621371 / 5) * 5;   // no unit = km/h
+}
+function segDist(p, a, b){ // metres from point p to segment a-b (local flat approximation)
+  const r = Math.PI / 180, kx = 111320 * Math.cos(p.lat * r), ky = 110540;
+  const ax = (a.lon - p.lon) * kx, ay = (a.lat - p.lat) * ky, bx = (b.lon - p.lon) * kx, by = (b.lat - p.lat) * ky;
+  const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+  return {d: Math.hypot(ax + t * dx, ay + t * dy), brg: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360};
+}
+async function lookupLimit(){
+  if (limBusy || !gpsPos) return;
+  const moved = limFrom ? distM(limFrom, gpsPos) : 1e9;
+  if (moved < 150 && Date.now() - limAt < 30000) return;           // ask again every 150 m or 30 s
+  limBusy = true; limFrom = gpsPos;
+  const q = `[out:json][timeout:8];way(around:35,${gpsPos.lat.toFixed(6)},${gpsPos.lon.toFixed(6)})[highway][maxspeed];out tags geom;`;
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+    const r = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal});
+    clearTimeout(t);
+    const j = await r.json();
+    let best = null;
+    for (const w of j.elements || []) {
+      const g = w.geometry || [], v = parseLimit(w.tags.maxspeed);
+      if (!v || g.length < 2) continue;
+      for (let i = 1; i < g.length; i++) {
+        const {d, brg} = segDist(gpsPos, g[i - 1], g[i]);
+        // prefer the road you're actually travelling along (heading matches either direction)
+        const off = hdgLast != null ? Math.min(Math.abs(((brg - hdgLast + 540) % 360) - 180), Math.abs(((brg - hdgLast + 360) % 360) - 180)) : 0;
+        const score = d + off * 0.4;
+        if (!best || score < best.score) best = {score, v};
+      }
+    }
+    lim = best ? best.v : null; limAt = Date.now();
+  } catch { /* offline or busy: keep the last known limit for a while */ }
+  limBusy = false;
+  showLimit();
+}
+function showLimit(){
+  const fresh = lim != null && Date.now() - limAt < 120000;
+  $('lim').hidden = !fresh;
+  if (fresh) $('limN').textContent = lim;
+  const sp = $('v_spd');
+  sp.classList.toggle('over', fresh && S.spd != null && S.spd > lim + 5 && S.spd <= lim + 10);
+  sp.classList.toggle('way', fresh && S.spd != null && S.spd > lim + 10);
+}
+setInterval(() => { lookupLimit(); showLimit(); }, 5000);
+
 function startHeading(){
   if (hdgWatch != null || !navigator.geolocation) return;
   try {
     hdgWatch = navigator.geolocation.watchPosition(p => {
+      gpsPos = {lat: p.coords.latitude, lon: p.coords.longitude};
       const h = p.coords.heading, v = p.coords.speed;           // heading is only meaningful while moving
       if (h != null && !isNaN(h) && (v == null || v > 1.3)) { hdgLast = h; showHeading(h, false); }
       else if (hdgLast != null) showHeading(hdgLast, true);       // stopped: hold last heading, dimmed
@@ -1258,6 +1321,7 @@ function startDemo(){
     S.thr = 8 + 40 * w; S.load = 20 + 50 * w; S.maf = 4 + 30 * w * w;
     S.trans = 181 + 3 * Math.sin(t / 11);
     showHeading(300 + 40 * Math.sin(t / 9), false);
+    lim = 55; limAt = Date.now(); showLimit();
     S.gear = S.spd > 45 ? 6 : S.spd > 35 ? 5 : 4;
     S.oilp = 25 + 30 * w; S.stft1 = 2 * Math.sin(t * 2); S.ltft1 = -2.3; S.stft2 = 1.5 * Math.sin(t * 1.6); S.ltft2 = 1.2;
     S.cat = 1100 + 200 * w; S.baro = 29.6; S.run = 754 + t; S.warm = 14; S.clrmi = 412;

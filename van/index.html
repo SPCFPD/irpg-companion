@@ -412,12 +412,15 @@ function render(){
   const on = $('odoNote'); if (on) on.textContent = odoCal ? 'tap to correct' : 'stored reading · tap to set';
   // range: fuel level x 24 gal tank x your average mpg (long-run if known, else this trip, else 15)
   for (const k of ['A', 'B']) { const t = trips[k]; S['trip' + k] = t.gal > 0.02 ? t.mi / t.gal : null; const n = $('tn' + k); if (n) n.textContent = `${t.mi.toFixed(1)} mi since reset`; }
-  const avg = econ.mi > 20 ? econ.mi / econ.gal : trip.mi > 3 ? trip.mi / trip.gal : 15;
+  // range uses Trip A (the trip you match to the dash) once it has 5+ miles; else the long-run average; else 15
+  const useA = trips.A.mi > 5 && trips.A.gal > 0.05;
+  const avg = useA ? trips.A.mi / trips.A.gal : econ.mi > 20 ? econ.mi / econ.gal : trip.mi > 3 ? trip.mi / trip.gal : 15;
+  const avgSrc = useA ? 'Trip A' : 'avg';
   if (S.fuel != null) {
     S.rangeRaw = S.fuel / 100 * TANK_GAL * avg;
     S.range = Math.round(S.rangeRaw * rangeCal);
     $('v_range').textContent = S.range;
-    $('rangeLbl').textContent = `mi range · ${avg.toFixed(1)} avg` + (rangeCal !== 1 ? ' · matched' : '');
+    $('rangeLbl').textContent = `mi range · ${avg.toFixed(1)} ${avgSrc}` + (rangeCal !== 1 ? ' · matched' : '');
   }
   $('v_mpg_big').textContent = mpg == null ? '–' : (S.spd < 1 ? 'idle' : Math.min(99, mpg).toFixed(1));
   for (const t of ALL) {

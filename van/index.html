@@ -125,6 +125,9 @@ header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2
 .gauge{position:relative;max-width:340px;margin:0 auto}
 .gauge svg{width:100%;height:auto;display:block}
 .gauge .read{position:absolute;inset:auto 0 1% 0;text-align:center}
+.gear{position:absolute;left:50%;top:33%;transform:translateX(-50%);text-align:center;line-height:1}
+.gear .num{display:inline-block;min-width:54px;padding:4px 10px;border-radius:14px;font-size:clamp(26px,7.5vw,34px);font-weight:700;color:#0b0f14;background:#e9eef3;box-shadow:0 0 16px #ffffff22}
+.gear .lbl{margin-top:3px;font-size:13px}
 .big{font-size:clamp(40px,11vw,58px);font-weight:700;line-height:1}
 .lbl{color:var(--dim);font-size:15px;font-weight:600;letter-spacing:.1px}
 .trio{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;text-align:center}
@@ -142,6 +145,7 @@ header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2
       <g id="ticks"></g>
     </svg>
     <div class="read"><div class="big num" id="v_rpm">–</div><div class="lbl">RPM</div></div>
+    <div class="gear"><div class="num" id="v_gear">–</div><div class="lbl">gear</div></div>
   </div>
   <div class="corner l"><div class="n num" id="v_spd">–</div><div class="lbl">mph</div></div>
   <div class="corner r"><div class="n num" id="v_ambTop">–</div><div class="lbl">outside °F</div></div>
@@ -352,6 +356,7 @@ function render(){
   $('v_rpm').textContent = rpm == null ? '–' : Math.round(rpm).toLocaleString();
   $('arc').setAttribute('stroke-dasharray', `${Math.min(100, (rpm||0) / 70)} 100`);   // 0–7000 rpm
   $('v_spd').textContent = S.spd == null ? '–' : Math.round(S.spd);
+  $('v_gear').textContent = S.gear == null ? (S.spd != null && S.spd < 4 && S.rpm > 300 ? 'stop' : '–') : S.gear;
   $('v_ambTop').textContent = S.amb == null ? '–' : Math.round(S.amb) + '°';
   if (S.mapk != null) S.map = S.mapk * 0.145038;
   // No MAF sensor (3.6 Pentastar is speed-density): estimate airflow from MAP, RPM and intake temp
@@ -360,6 +365,7 @@ function render(){
     S.maf = S.mapk * 1000 * 0.0036 * (S.rpm / 120) * 0.85 * 0.028965 / (8.314 * T) * 1000;   // g/s, 3.6 L, VE 0.85
   }
   S.hp = S.maf != null ? Math.min(300, S.maf * 1.2) : null;
+  estGear();
   // injector duty/pulse estimate from airflow: fuel = air / AFR, spread over 6 injectors, one shot per 2 revs
   if (S.maf != null && S.rpm > 300) {
     const fuelPerInj = S.maf / (S.afr || 14.7) / 6;          // g/s per injector
@@ -688,6 +694,25 @@ async function poll(){
   }
 }
 
+// ---------- gear estimate from rpm ÷ mph (62TE ratios) ----------
+const GEARS = [4.127, 2.842, 2.284, 1.452, 1.000, 0.689];
+let gearK = 43.3;                                    // rpm per mph per unit of gear ratio (75 mph @ 2,237 rpm in 6th)
+try { const k = +localStorage.getItem('vanGearK'); if (k > 30 && k < 60) gearK = k; } catch {}
+let gearCand = null, gearSince = 0;
+function estGear(){
+  if (S.spd == null || S.rpm == null || S.spd < 4 || S.rpm < 400) { S.gear = null; return; }
+  const r = S.rpm / S.spd / gearK;                  // effective gear ratio right now
+  let best = 0;
+  GEARS.forEach((g, i) => { if (Math.abs(Math.log(r / g)) < Math.abs(Math.log(r / GEARS[best]))) best = i; });
+  const err = Math.abs(Math.log(r / GEARS[best]));
+  if (err > 0.16) { if (S.gear == null) S.gear = best + 1; return; }   // mid-shift or converter slipping: keep the last gear (best guess at takeoff)
+  // require the same answer twice in a row so a shift in progress doesn't flicker
+  if (gearCand !== best) { gearCand = best; gearSince = Date.now(); if (S.gear == null) S.gear = best + 1; return; }
+  if (Date.now() - gearSince > 600) S.gear = best + 1;
+  // learn tire size / final drive: steady highway cruise in 6th nudges the calibration
+  if (best === 5 && S.spd > 50 && err < 0.06) { gearK += (S.rpm / S.spd / GEARS[5] - gearK) * 0.01; try { localStorage.setItem('vanGearK', gearK.toFixed(2)); } catch {} }
+}
+
 // ---------- model year from the VIN (10th character) ----------
 const YEAR_CODES = 'ABCDEFGHJKLMNPRSTVWXY';   // 2010 = A … 2030 = Y (I, O, Q, U, Z unused)
 function vinYear(vin){
@@ -876,7 +901,7 @@ let hist = [], cursorT = null;
 function loadHist(){ try { hist = JSON.parse(localStorage.getItem('vanHist') || '[]').filter(p => Date.now() - p.t < HIST_MS); } catch { hist = []; } cursorT = null; }
 loadHist();
 const LIVE = [
-  {k:'trans', n:'Trans temp', u:'°F', d:0, big:true}, {k:'spd', n:'Speed', u:'mph', d:0, big:true},
+  {k:'trans', n:'Trans temp', u:'°F', d:0, big:true}, {k:'spd', n:'Speed', u:'mph', d:0, big:true}, {k:'gear', n:'Gear', u:'', d:0},
   {k:'clt', n:'Coolant', u:'°F', d:0}, {k:'oilp', n:'Oil pressure', u:'psi', d:0}, {k:'rpm', n:'RPM', u:'', fmt:v => Math.round(v).toLocaleString()},
   {k:'hp', n:'Power (est.)', u:'hp', d:0}, {k:'load', n:'Load', u:'%', d:0}, {k:'thr', n:'Throttle', u:'%', d:0},
   {k:'mpg', n:'Instant', u:'mpg', d:1}, {k:'oil', n:'Oil temp', u:'°F', d:0}, {k:'volt', n:'Battery', u:'V', d:1},
@@ -895,7 +920,7 @@ function renderLive(){
 function sample(){
   if (!(running || demo)) return;
   hist.push({t: Date.now(), tr: S.trans ?? null, clt: S.clt ?? null, rpm: S.rpm ?? null, load: S.load ?? null,
-             spd: S.spd ?? null, mpg: S.mpg ?? null, oilp: S.oilp ?? null, thr: S.thr ?? null, hp: S.hp ?? null});
+             spd: S.spd ?? null, mpg: S.mpg ?? null, oilp: S.oilp ?? null, thr: S.thr ?? null, hp: S.hp ?? null, gear: S.gear ?? null});
   const cut = Date.now() - HIST_MS;
   hist[hist.length - 1].hpp = S.hp != null ? S.hp / 280 * 100 : null;   // power as % of 280 hp
   while (hist.length && hist[0].t < cut) hist.shift();
@@ -979,7 +1004,7 @@ function pick(e){
   const col = (k, v) => { const w = v != null && WARN[k] ? WARN[k](v) : ''; return w === 'bad' ? 'color:var(--bad)' : w === 'warn' ? 'color:var(--warn)' : ''; };
   $('chRead').innerHTML = `<span class="lbl">${ago ? ago + ' min ago' : 'just now'} · ${new Date(best.t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}</span><br>` +
     `Trans <b style="${col('trans', best.tr)}">${f(best.tr)}°F</b> · coolant <b style="${col('clt', best.clt)}">${f(best.clt)}°F</b> · oil <b>${f(best.oilp)}</b> psi<br>` +
-    `<b>${f(best.spd)}</b> mph · <b>${best.rpm == null ? '–' : Math.round(best.rpm).toLocaleString()}</b> rpm · <b>${f(best.hp)}</b> hp · load <b>${f(best.load)}%</b> · throttle <b>${f(best.thr)}%</b> · <b>${f(best.mpg, 1)}</b> mpg` +
+    `<b>${f(best.spd)}</b> mph${best.gear ? ` · <b>${['1st','2nd','3rd','4th','5th','6th'][best.gear - 1]}</b> gear` : ''} · <b>${best.rpm == null ? '–' : Math.round(best.rpm).toLocaleString()}</b> rpm · <b>${f(best.hp)}</b> hp · load <b>${f(best.load)}%</b> · throttle <b>${f(best.thr)}%</b> · <b>${f(best.mpg, 1)}</b> mpg` +
     (best.clt === undefined ? '<br><span class="lbl">Recorded by an older version — some readings weren\'t saved yet.</span>' : '');
   drawCharts();
 }
@@ -1134,6 +1159,7 @@ function startDemo(){
     S.spd = 20 + 45 * w; S.rpm = 750 + 2600 * w + 300 * Math.sin(t * 1.7);
     S.thr = 8 + 40 * w; S.load = 20 + 50 * w; S.maf = 4 + 30 * w * w;
     S.trans = 181 + 3 * Math.sin(t / 11);
+    S.gear = S.spd > 45 ? 6 : S.spd > 35 ? 5 : 4;
     S.oilp = 25 + 30 * w; S.stft1 = 2 * Math.sin(t * 2); S.ltft1 = -2.3; S.stft2 = 1.5 * Math.sin(t * 1.6); S.ltft2 = 1.2;
     S.cat = 1100 + 200 * w; S.baro = 29.6; S.run = 754 + t; S.warm = 14; S.clrmi = 412;
     S.clt = 196 + 3 * Math.sin(t / 9); S.iat = 88; S.fuel = 62; S.volt = 14.1 + .1 * Math.sin(t);

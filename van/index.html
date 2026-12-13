@@ -100,29 +100,35 @@ body.tv #tv{display:block}
 <style>
 header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 header button{padding:0 13px}
-#hdg{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 6px;border-radius:16px;background:#0c121a;border:1px solid #1f2b3a;min-height:44px}
-#hdg svg{width:30px;height:30px;flex:none}
-#hdgArrow{transform-origin:12px 12px;transition:transform .6s ease}
-#hdgDir{font-size:22px;font-weight:700;color:#fff;margin-right:6px}
-#hdgDeg{font-size:15px;font-weight:600;color:var(--dim)}
-#hdg.stale #hdgDir,#hdg.stale #hdgArrow{opacity:.55}
+#hdg{position:relative;width:clamp(96px,27vw,112px);aspect-ratio:1;flex:none}
+#hdg svg{position:absolute;inset:0;width:100%;height:100%}
+
+#hdg .hc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;gap:2px}
+#hdgDir{font-size:clamp(28px,8vw,34px);font-weight:700;color:#fff}
+#hdgDeg{font-size:clamp(20px,5.8vw,25px);font-weight:700;color:#cfe3f3}
+#hdg.stale .hc,#hdg.stale #hdgArrow{opacity:.55}
 .hidebtn{display:none!important}
 header h1{font:700 clamp(18px,5vw,22px)/1.1 "Space Grotesk",sans-serif;margin:0;flex:1 0 auto;white-space:nowrap}
 header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2px 8px;border-radius:9px;font-size:15px;color:var(--acc);background:#3ee0b51f;border:1.5px solid #3ee0b566}
-#st{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;width:100%}
+#st{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px}
+.ttl{flex:1 0 auto;display:flex;flex-direction:column;gap:10px}
 #dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
 #dot.on{background:var(--acc)}#dot.busy{background:var(--warn)}#dot.err{background:var(--bad)}
 #note{display:none;background:#2a2210;border:1px solid #5c4a18;color:#ffe3a1;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:12px}
 </style>
 <header>
-  <h1 id="title">ProMaster live</h1>
+  <div class="ttl"><h1 id="title">ProMaster live</h1><div id="st"><span id="dot"></span><span id="stTxt">Not connected</span></div></div>
   <div id="hdg" aria-live="polite" title="Heading from GPS (direction of travel)">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="none" stroke="#2f4256" stroke-width="1.5"/><path id="hdgArrow" d="M12 3.5 L16 15 L12 12.6 L8 15 Z" fill="#3ee0b5"/></svg>
-    <div><b id="hdgDir" class="num">–</b><span id="hdgDeg" class="num"></span></div>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="47" fill="#0c121a" stroke="#3b4f66" stroke-width="3"/>
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#1f2b3a" stroke-width="1.5"/>
+      <g id="hdgTicks"></g>
+      <g id="hdgArrow"><path d="M50 1.5 L56.5 13 L43.5 13 Z" fill="#3ee0b5"/></g>
+    </svg>
+    <div class="hc"><b id="hdgDir" class="num">–</b><span id="hdgDeg" class="num"></span></div>
   </div>
   <button id="cBtn" class="pri">Connect</button>
   <button id="dBtn">Demo</button>
-  <div id="st"><span id="dot"></span><span id="stTxt">Not connected</span></div>
 </header>
 <div id="note"></div>
 
@@ -756,9 +762,15 @@ function showHeading(deg, stale){
   const d = ((deg % 360) + 360) % 360;
   $('hdgDir').textContent = DIRS[Math.round(d / 45) % 8];
   $('hdgDeg').textContent = Math.round(d) + '°';
-  $('hdgArrow').style.transform = `rotate(${d}deg)`;
+  $('hdgArrow').setAttribute('transform', `rotate(${d.toFixed(1)} 50 50)`);
   $('hdg').classList.toggle('stale', !!stale);
 }
+{ let h = '';
+  for (let i = 0; i < 36; i++) {
+    const a = i * 10 * Math.PI / 180, major = i % 9 === 0, r1 = 44, r2 = major ? 38.5 : 41.5;
+    h += `<line x1="${(50 + r1 * Math.sin(a)).toFixed(1)}" y1="${(50 - r1 * Math.cos(a)).toFixed(1)}" x2="${(50 + r2 * Math.sin(a)).toFixed(1)}" y2="${(50 - r2 * Math.cos(a)).toFixed(1)}" stroke="${i === 0 ? '#ff6b6b' : major ? '#9fb0c2' : '#4a5c70'}" stroke-width="${major ? 2.2 : 1.2}"/>`;
+  }
+  document.getElementById('hdgTicks').innerHTML = h; }
 function startHeading(){
   if (hdgWatch != null || !navigator.geolocation) return;
   try {
@@ -766,7 +778,7 @@ function startHeading(){
       const h = p.coords.heading, v = p.coords.speed;           // heading is only meaningful while moving
       if (h != null && !isNaN(h) && (v == null || v > 1.3)) { hdgLast = h; showHeading(h, false); }
       else if (hdgLast != null) showHeading(hdgLast, true);       // stopped: hold last heading, dimmed
-    }, () => { $('hdgDir').textContent = '–'; $('hdgDeg').textContent = 'no GPS'; }, {enableHighAccuracy: true, maximumAge: 1000});
+    }, () => { $('hdgDir').textContent = '–'; $('hdgDeg').textContent = 'GPS?'; }, {enableHighAccuracy: true, maximumAge: 1000});
   } catch {}
 }
 startHeading();

@@ -115,13 +115,17 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
 
 <style>
 .card{background:linear-gradient(165deg,#18222e,#111821);border:1px solid #223042;border-radius:22px;padding:14px;box-shadow:0 8px 24px #0007}
-.hero{margin-bottom:12px;padding:10px 14px 14px}
+.hero{position:relative;margin-bottom:12px;padding:10px 14px 14px}
+.corner{position:absolute;top:12px;z-index:1;line-height:1}
+.corner .n{font-size:clamp(30px,9vw,40px);font-weight:700;color:#fff}
+.corner.l{left:16px;text-align:left}.corner.r{right:16px;text-align:right}
+.corner.r .n{font-size:clamp(22px,6.5vw,28px);color:#9fd8ff}
 .gauge{position:relative;max-width:340px;margin:0 auto}
 .gauge svg{width:100%;height:auto;display:block}
 .gauge .read{position:absolute;inset:auto 0 1% 0;text-align:center}
 .big{font-size:clamp(40px,11vw,58px);font-weight:700;line-height:1}
 .lbl{color:var(--dim);font-size:15px;font-weight:600;letter-spacing:.1px}
-.trio{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin-top:8px;text-align:center}
+.trio{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;text-align:center}
 .trio > div{background:#0c121a;border:1px solid #1f2b3a;border-radius:16px;padding:10px 4px}
 .trio .n{font-size:clamp(24px,7vw,34px);font-weight:700;line-height:1.05}
 .trio .s1 .n{font-size:clamp(34px,10vw,46px);color:#fff}
@@ -131,14 +135,15 @@ header h1{font:700 22px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1}
   <div class="gauge">
     <svg viewBox="-6 -4 212 120" aria-hidden="true">
       <defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#3ee0b5"/><stop offset=".62" stop-color="#5ab8ff"/><stop offset=".8" stop-color="#ffcc4d"/><stop offset="1" stop-color="#ff5d5d"/></linearGradient></defs>
-      <path d="M20 108 A80 80 0 0 1 180 108" fill="none" stroke="#1d2836" stroke-width="13" stroke-linecap="round"/>
+      <path d="M20 108 A80 80 0 0 1 180 108" fill="none" stroke="#2a394b" stroke-width="13" stroke-linecap="round"/>
       <path id="arc" d="M20 108 A80 80 0 0 1 180 108" fill="none" stroke="url(#rg)" stroke-width="13" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
       <g id="ticks"></g>
     </svg>
     <div class="read"><div class="big num" id="v_rpm">–</div><div class="lbl">RPM</div></div>
   </div>
+  <div class="corner l"><div class="n num" id="v_spd">–</div><div class="lbl">mph</div></div>
+  <div class="corner r"><div class="n num" id="v_ambTop">–</div><div class="lbl">outside °F</div></div>
   <div class="trio">
-    <div class="s1"><div class="n num" id="v_spd">–</div><div class="lbl">mph</div></div>
     <div class="s2"><div class="n num" id="v_mpg_big">–</div><div class="lbl">instant mpg</div></div>
     <div class="s3"><div class="n num" id="v_range">–</div><div class="lbl" id="rangeLbl">mi range</div></div>
   </div>
@@ -345,6 +350,7 @@ function render(){
   $('v_rpm').textContent = rpm == null ? '–' : Math.round(rpm).toLocaleString();
   $('arc').setAttribute('stroke-dasharray', `${Math.min(100, (rpm||0) / 70)} 100`);   // 0–7000 rpm
   $('v_spd').textContent = S.spd == null ? '–' : Math.round(S.spd);
+  $('v_ambTop').textContent = S.amb == null ? '–' : Math.round(S.amb) + '°';
   if (S.mapk != null) S.map = S.mapk * 0.145038;
   // No MAF sensor (3.6 Pentastar is speed-density): estimate airflow from MAP, RPM and intake temp
   if (supported && !supported.has('10') && S.mapk != null && S.rpm != null) {
@@ -428,8 +434,8 @@ function autoOpen(){
   for (let i = 0; i <= 14; i++) {
     const a = Math.PI - Math.PI * i / 14, major = i % 2 === 0, r1 = 69, r2 = major ? 62 : 65;
     const x = r => (100 + r * Math.cos(a)).toFixed(1), y = r => (108 - r * Math.sin(a)).toFixed(1);
-    h += `<line x1="${x(r1)}" y1="${y(r1)}" x2="${x(r2)}" y2="${y(r2)}" stroke="${i >= 12 ? '#ff5d5d' : '#4a5a6e'}" stroke-width="${major ? 1.6 : 1}"/>`;
-    if (major) h += `<text x="${x(96)}" y="${y(96)}" fill="${i >= 12 ? '#ff7a7a' : '#a9b5c2'}" font-size="8" text-anchor="middle" dominant-baseline="middle" font-family="Inter,sans-serif">${i / 2}</text>`;
+    h += `<line x1="${x(r1)}" y1="${y(r1)}" x2="${x(r2)}" y2="${y(r2)}" stroke="${i >= 12 ? '#ff6b6b' : major ? '#c9d3de' : '#7f8fa3'}" stroke-width="${major ? 2 : 1.2}"/>`;
+    if (major) h += `<text x="${x(96)}" y="${y(96)}" fill="${i >= 12 ? '#ff8a8a' : '#f1f5f9'}" font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="middle" font-family="'Space Grotesk',Inter,sans-serif">${i / 2}</text>`;
   }
   document.getElementById('ticks').innerHTML = h;
 }

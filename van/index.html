@@ -991,15 +991,19 @@ function demoHistory(){
 
 // ---------- alerts: sounds, low-fuel banner, critical alarm ----------
 let actx = null;
+// Audio etiquette: stay "ambient" (mix with your music, never stop it); switch to "transient" only while
+// an alert is sounding, which briefly lowers other audio instead of pausing it; then go back to ambient.
+const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} };
+session('ambient');
+let duckTimer = null;
+function duck(ms){ session('transient'); clearTimeout(duckTimer); duckTimer = setTimeout(() => { if (!alarmTimer) session('ambient'); }, ms); }
 function audioUnlock(){
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // lets sound play with the silent switch on, where supported
+  if (actx && actx.state === 'running') return;      // already set up: don't touch audio on every tap
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
-    const o = actx.createOscillator(), g = actx.createGain(); g.gain.value = 0; o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.03);
   } catch {}
 }
-document.addEventListener('pointerdown', audioUnlock, {passive: true});
 function tone(f, t0, dur, type = 'sine', vol = 0.3){
   const o = actx.createOscillator(), g = actx.createGain();
   o.type = type; o.frequency.value = f;
@@ -1008,6 +1012,8 @@ function tone(f, t0, dur, type = 'sine', vol = 0.3){
 }
 function chime(times = 1){
   if (!actx) return;
+  if (actx.state === 'suspended') actx.resume();
+  duck(times * 1000 + 900);
   // louder chime: full-volume tones plus a softer triangle layer an octave up for a brighter, more audible ding
   for (let i = 0; i < times; i++) {
     const t = actx.currentTime + i * 1.0;
@@ -1018,10 +1024,11 @@ function chime(times = 1){
 let alarmTimer = null;
 function alarmSound(){
   alarmStop();
+  session('transient'); if (actx && actx.state === 'suspended') actx.resume();
   const beep = () => { if (!actx) return; const t = actx.currentTime; for (let i = 0; i < 3; i++) tone(i % 2 ? 760 : 1040, t + i * 0.26, 0.2, 'square', 0.35); };
   beep(); alarmTimer = setInterval(beep, 1300);
 }
-function alarmStop(){ clearInterval(alarmTimer); alarmTimer = null; }
+function alarmStop(){ clearInterval(alarmTimer); alarmTimer = null; setTimeout(() => { if (!alarmTimer) session('ambient'); }, 400); }
 
 const ALERTS = {
   oilp:  {test: () => S.oilp != null && S.rpm > 500 && (S.rpm < 1200 ? S.oilp < 8 : S.oilp < 20),

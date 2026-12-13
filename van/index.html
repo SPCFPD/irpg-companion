@@ -130,11 +130,12 @@ header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2
 .gear .lbl{margin-top:3px;font-size:13px}
 .big{font-size:clamp(40px,11vw,58px);font-weight:700;line-height:1}
 .lbl{color:var(--dim);font-size:15px;font-weight:600;letter-spacing:.1px}
-.trio{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;text-align:center}
+.trio{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:8px;margin-top:8px;text-align:center}
 .trio > div{background:#0c121a;border:1px solid #1f2b3a;border-radius:16px;padding:10px 4px}
 .trio .n{font-size:clamp(24px,7vw,34px);font-weight:700;line-height:1.05}
 .trio .s1 .n{font-size:clamp(34px,10vw,46px);color:#fff}
 .trio .s2 .n{color:#c9a6ff}.trio .s3 .n{color:#ffcf7a}
+#rangeSet[hidden]{display:none!important}
 </style>
 <section class="card hero">
   <div class="gauge">
@@ -151,7 +152,7 @@ header h1 .yr{display:inline-block;vertical-align:2px;margin-right:7px;padding:2
   <div class="corner r"><div class="n num" id="v_ambTop">–</div><div class="lbl">outside °F</div></div>
   <div class="trio">
     <div class="s2"><div class="n num" id="v_mpg_big">–</div><div class="lbl">instant mpg</div></div>
-    <div class="s3"><div class="n num" id="v_range">–</div><div class="lbl" id="rangeLbl">mi range</div></div>
+    <div class="s3" id="rangeBox" role="button" tabindex="0" style="cursor:pointer"><div class="n num" id="v_range">–</div><div class="lbl" id="rangeLbl">mi range</div><form id="rangeSet" hidden style="margin-top:8px;display:grid;gap:6px;padding:0 6px"><input type="number" inputmode="numeric" placeholder="Dash range mi" style="min-width:0;font:16px Inter,sans-serif;padding:8px;border-radius:10px;border:1px solid #2f3e52;background:#0c121a;color:var(--ink)"><button class="pri" style="min-height:40px;font-size:14px">Match range</button><button type="button" id="rangeReset" style="min-height:36px;font-size:13px">Undo match</button></form></div>
   </div>
 </section>
 
@@ -347,6 +348,8 @@ let trip = {gal:0, mi:0, t:0};
 let trips = {A: {mi: 0, gal: 0, t0: Date.now()}, B: {mi: 0, gal: 0, t0: Date.now()}}, fuelCal = 1;
 try { const t = JSON.parse(localStorage.getItem('vanTrips')); if (t && t.A && t.B) trips = t; } catch {}
 try { const c = +localStorage.getItem('vanFuelCal'); if (c > 0.4 && c < 2) fuelCal = c; } catch {}
+let rangeCal = 1;   // adjusts range only (dash reserve, gauge shape); never touches mpg
+try { const c = +localStorage.getItem('vanRangeCal'); if (c > 0.5 && c < 1.7) rangeCal = c; } catch {}
 const saveTrips = () => { try { localStorage.setItem('vanTrips', JSON.stringify(trips)); } catch {} };
 setInterval(() => { if (!demo) saveTrips(); }, 10000);
 window.addEventListener('pagehide', saveTrips);
@@ -411,9 +414,10 @@ function render(){
   for (const k of ['A', 'B']) { const t = trips[k]; S['trip' + k] = t.gal > 0.02 ? t.mi / t.gal : null; const n = $('tn' + k); if (n) n.textContent = `${t.mi.toFixed(1)} mi since reset`; }
   const avg = econ.mi > 20 ? econ.mi / econ.gal : trip.mi > 3 ? trip.mi / trip.gal : 15;
   if (S.fuel != null) {
-    S.range = Math.round(S.fuel / 100 * TANK_GAL * avg);
+    S.rangeRaw = S.fuel / 100 * TANK_GAL * avg;
+    S.range = Math.round(S.rangeRaw * rangeCal);
     $('v_range').textContent = S.range;
-    $('rangeLbl').textContent = `mi range · ${avg.toFixed(1)} avg`;
+    $('rangeLbl').textContent = `mi range · ${avg.toFixed(1)} avg` + (rangeCal !== 1 ? ' · matched' : '');
   }
   $('v_mpg_big').textContent = mpg == null ? '–' : (S.spd < 1 ? 'idle' : Math.min(99, mpg).toFixed(1));
   for (const t of ALL) {
@@ -1200,6 +1204,16 @@ $('xNo').addEventListener('click', () => { $('confirm').style.display = 'none'; 
 $('xYes').addEventListener('click', clearCodes);
 $('sBtn').addEventListener('click', tireScan);
 $('bBtn').addEventListener('click', bodyScan);
+$('rangeBox').addEventListener('click', e => { if (e.target.closest('form')) return; const f = $('rangeSet'); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').value = ''; });
+$('rangeSet').addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = $('rangeSet').querySelector('input'), dash = parseFloat(inp.value);
+  if (!(dash > 0) || !(S.rangeRaw > 5)) { inp.value = ''; inp.placeholder = S.rangeRaw > 5 ? 'Enter dash miles' : 'Connect first'; return; }
+  rangeCal = Math.min(1.6, Math.max(0.6, dash / S.rangeRaw));
+  try { localStorage.setItem('vanRangeCal', rangeCal.toFixed(4)); } catch {}
+  $('rangeSet').hidden = true; render();
+});
+$('rangeReset').addEventListener('click', () => { rangeCal = 1; try { localStorage.removeItem('vanRangeCal'); } catch {} $('rangeSet').hidden = true; render(); });
 for (const k of ['A', 'B']) {
   const tile = $('t_trip' + k), f = $('ts' + k);
   tile.style.cursor = 'pointer';

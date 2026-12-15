@@ -127,6 +127,7 @@ main > section.page:not(.on){display:none!important}
 .dial .gl{font-size:12px;font-weight:600;color:var(--dim);margin-top:3px}
 #lim{position:absolute;right:-4px;top:4%;width:58px;background:#f4f6f8;color:#111;border:2.5px solid #111;outline:2.5px solid #f4f6f8;border-radius:8px;text-align:center;padding:5px 0 4px;line-height:1}
 #lim[hidden]{display:none}
+#lim.ghost{opacity:.45}
 #lim span{display:block;font:800 8px/1.1 Inter,sans-serif}
 #lim b{display:block;font:700 28px "Space Grotesk",sans-serif;margin-top:2px}
 .tach{background:#18222e;border:1px solid #4a5f78;box-shadow:0 8px 22px #0005;border-radius:18px;padding:10px 14px 12px}
@@ -867,38 +868,56 @@ function segDist(p, a, b){ // metres from point p to segment a-b (local flat app
   const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
   return {d: Math.hypot(ax + t * dx, ay + t * dy), brg: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360};
 }
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+let limState = 'none', limWhy = '', ovIdx = 0;     // none | looking | ok | nodata | error
 async function lookupLimit(){
   if (limBusy || !gpsPos) return;
   const moved = limFrom ? distM(limFrom, gpsPos) : 1e9;
   if (moved < 150 && Date.now() - limAt < 30000) return;           // ask again every 150 m or 30 s
   limBusy = true; limFrom = gpsPos;
-  const q = `[out:json][timeout:8];way(around:35,${gpsPos.lat.toFixed(6)},${gpsPos.lon.toFixed(6)})[highway][maxspeed];out tags geom;`;
-  try {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
-    const r = await fetch('https://overpass-api.de/api/interpreter', {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal});
-    clearTimeout(t);
-    const j = await r.json();
-    let best = null;
-    for (const w of j.elements || []) {
-      const g = w.geometry || [], v = parseLimit(w.tags.maxspeed);
-      if (!v || g.length < 2) continue;
-      for (let i = 1; i < g.length; i++) {
-        const {d, brg} = segDist(gpsPos, g[i - 1], g[i]);
-        // prefer the road you're actually travelling along (heading matches either direction)
-        const off = hdgLast != null ? Math.min(Math.abs(((brg - hdgLast + 540) % 360) - 180), Math.abs(((brg - hdgLast + 360) % 360) - 180)) : 0;
-        const score = d + off * 0.4;
-        if (!best || score < best.score) best = {score, v};
+  if (limState === 'none') { limState = 'looking'; showLimit(); }
+  const rad = Math.round(Math.min(80, Math.max(30, gpsPos.acc + 15)));
+  const q = `[out:json][timeout:10];way(around:${rad},${gpsPos.lat.toFixed(6)},${gpsPos.lon.toFixed(6)})[highway][maxspeed];out tags geom;`;
+  let done = false;
+  for (let tries = 0; tries < OVERPASS.length && !done; tries++) {
+    const url = OVERPASS[ovIdx];
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+      const r = await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal: ctl.signal});
+      clearTimeout(t);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      let best = null;
+      for (const w of j.elements || []) {
+        const g = w.geometry || [], v = parseLimit(w.tags.maxspeed);
+        if (!v || g.length < 2) continue;
+        for (let i = 1; i < g.length; i++) {
+          const {d, brg} = segDist(gpsPos, g[i - 1], g[i]);
+          const off = hdgLast != null ? Math.min(Math.abs(((brg - hdgLast + 540) % 360) - 180), Math.abs(((brg - hdgLast + 360) % 360) - 180)) : 0;
+          const score = d + off * 0.4;
+          if (!best || score < best.score) best = {score, v, road: w.tags.ref || w.tags.name || w.tags.highway};
+        }
       }
+      limAt = Date.now(); done = true;
+      if (best) { lim = best.v; limState = 'ok'; limWhy = `${best.v} mph on ${best.road}`; }
+      else { lim = null; limState = 'nodata'; limWhy = `no speed limit recorded within ${rad} m (GPS ±${Math.round(gpsPos.acc)} m)`; }
+    } catch (e) {
+      limWhy = `${new URL(url).host}: ${e.name === 'AbortError' ? 'timed out' : e.message}`;
+      ovIdx = (ovIdx + 1) % OVERPASS.length;                          // try the next mirror
     }
-    lim = best ? best.v : null; limAt = Date.now();
-  } catch { /* offline or busy: keep the last known limit for a while */ }
+  }
+  if (!done) { limState = lim != null && Date.now() - limAt < 120000 ? 'ok' : 'error'; limAt = limState === 'error' ? 0 : limAt; }
+  log('Speed limit: ' + limWhy);
   limBusy = false;
   showLimit();
 }
 function showLimit(){
   const fresh = lim != null && Date.now() - limAt < 120000;
-  $('lim').hidden = !fresh;
-  if (fresh) $('limN').textContent = lim;
+  const ghost = !fresh && gpsPos && limState !== 'none';
+  $('lim').hidden = !fresh && !ghost;
+  $('lim').classList.toggle('ghost', !!ghost);
+  $('limN').textContent = fresh ? lim : limState === 'looking' ? '…' : limState === 'error' ? '!' : '?';
+  $('lim').title = fresh ? 'Posted speed limit (OpenStreetMap): ' + limWhy : limState === 'error' ? 'Map service not answering: ' + limWhy : limState === 'looking' ? 'Looking up the speed limit…' : 'No limit on the map here: ' + limWhy;
   const sp = $('v_spd');
   sp.classList.toggle('over', fresh && S.spd != null && S.spd > lim + 5 && S.spd <= lim + 10);
   sp.classList.toggle('way', fresh && S.spd != null && S.spd > lim + 10);
@@ -910,7 +929,7 @@ function startHeading(){
   if (hdgWatch != null || !navigator.geolocation) return;
   try {
     hdgWatch = navigator.geolocation.watchPosition(p => {
-      gpsPos = {lat: p.coords.latitude, lon: p.coords.longitude};
+      gpsPos = {lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 20};
       const h = p.coords.heading, v = p.coords.speed;           // heading is only meaningful while moving
       if (h != null && !isNaN(h) && (v == null || v > 1.3)) { hdgLast = h; showHeading(h, false); }
       else if (hdgLast != null) showHeading(hdgLast, true);       // stopped: hold last heading, dimmed
@@ -1447,6 +1466,7 @@ $('xNo').addEventListener('click', () => { $('confirm').style.display = 'none'; 
 $('xYes').addEventListener('click', clearCodes);
 $('sBtn').addEventListener('click', tireScan);
 $('bBtn').addEventListener('click', bodyScan);
+$('lim').addEventListener('click', () => { const n = $('note'); n.textContent = 'Speed limit: ' + ($('lim').title || '—'); n.style.display = 'block'; setTimeout(() => { n.style.display = 'none'; }, 6000); });
 $('rangeBox').addEventListener('click', e => { if (e.target.closest('form')) return; const f = $('rangeSet'); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').value = ''; });
 $('rangeSet').addEventListener('submit', e => {
   e.preventDefault();

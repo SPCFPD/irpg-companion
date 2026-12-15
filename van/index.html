@@ -879,6 +879,26 @@ async function lookupLimit(){
   const rad = Math.round(Math.min(80, Math.max(30, gpsPos.acc + 15)));
   const q = `[out:json][timeout:10];way(around:${rad},${gpsPos.lat.toFixed(6)},${gpsPos.lon.toFixed(6)})[highway][maxspeed];out tags geom;`;
   let done = false;
+  // 1st choice: Valhalla (openstreetmap.org's routing engine) snaps you to the road you're on, matching your heading
+  try {
+    const loc = {lat: +gpsPos.lat.toFixed(6), lon: +gpsPos.lon.toFixed(6), radius: rad};
+    if (hdgLast != null) { loc.heading = Math.round(hdgLast); loc.heading_tolerance = 60; }
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+    const r = await fetch('https://valhalla1.openstreetmap.de/locate?json=' + encodeURIComponent(JSON.stringify({locations: [loc], costing: 'auto', verbose: true})), {signal: ctl.signal});
+    clearTimeout(t);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(), res = Array.isArray(j) ? j[0] : j, edges = (res && res.edges) || [];
+    if (!edges.length) throw new Error('no road found');
+    let hit = null;
+    for (const e of edges) {
+      const kph = (e.edge_info && e.edge_info.speed_limit) || (e.edge && e.edge.speed_limit) || 0;
+      if (kph > 0 && kph < 200) { hit = {v: Math.round(kph * 0.621371 / 5) * 5, road: ((e.edge_info && e.edge_info.names) || [])[0] || 'this road'}; break; }
+    }
+    limAt = Date.now(); done = true;
+    if (hit) { lim = hit.v; limState = 'ok'; limWhy = `${hit.v} mph on ${hit.road}`; }
+    else { lim = null; limState = 'nodata'; limWhy = `no speed limit recorded for ${((edges[0].edge_info && edges[0].edge_info.names) || [])[0] || 'this road'}`; }
+  } catch (e) { limWhy = `valhalla: ${e.name === 'AbortError' ? 'timed out' : e.message}`; }
+  // backups: Overpass servers
   for (let tries = 0; tries < OVERPASS.length && !done; tries++) {
     const url = OVERPASS[ovIdx];
     try {

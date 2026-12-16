@@ -1585,22 +1585,32 @@ async function reroute(){
   if (navRouting || !nav || Date.now() - navLastRoute < 20000) return;
   navRouting = true; $('navInstr').textContent = 'Re-routing…';
   try { const n = await planRoute(gpsPos, nav.dest); nav = n; navLastRoute = Date.now(); navOff = 0; saveNav(); log('Navigation: re-routed'); }
-  catch (e) { log('Navigation reroute: ' + e.message); }
+  catch (e) { navLastRoute = Date.now(); log('Navigation reroute: ' + e.message); }
   navRouting = false;
 }
 function navTick(){
   if (!nav || !gpsPos) { document.body.classList.remove('navon'); $('navCard').hidden = true; return; }
-  // nearest point on the route, searching ahead of where we were (falls back to the whole route)
-  const here = [gpsPos.lat, gpsPos.lon];
-  let best = -1, bd = 1e9;
-  const scan = (a, b) => { for (let i = Math.max(0, a); i < Math.min(nav.pts.length, b); i++) { const d = miBetween(here, nav.pts[i]); if (d < bd) { bd = d; best = i; } } };
+  // project the GPS fix onto each route segment (not just its points), so progress is continuous
+  // even where the map line has points miles apart; searches ahead of last position, then the whole route
+  const cl = Math.cos(gpsPos.lat * Math.PI / 180);
+  const xy = q => [(q[1] - gpsPos.lon) * cl * 111320, (q[0] - gpsPos.lat) * 110540];
+  let best = -1, bd = 1e9, bt = 0;
+  const scan = (a, b) => {
+    for (let i = Math.max(0, a); i < Math.min(nav.pts.length - 1, b); i++) {
+      const [ax, ay] = xy(nav.pts[i]), [bx, by] = xy(nav.pts[i + 1]), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+      const d = Math.hypot(ax + t * dx, ay + t * dy) / 1609.34;
+      if (d < bd) { bd = d; best = i; bt = t; }
+    }
+  };
   scan(nav.idx - 5, nav.idx + 400);
   if (bd * 1609 > 150) scan(0, nav.pts.length);
+  if (nav.pts.length < 2) { best = 0; bd = miBetween([gpsPos.lat, gpsPos.lon], nav.pts[0]); }
   nav.idx = best;
   const offM = bd * 1609, tol = Math.max(60, (gpsPos.acc || 20) * 2);
   navOff = offM > tol ? navOff + 1 : 0;
   if (navOff >= 4) reroute();
-  const prog = nav.cum[best], left = Math.max(0, nav.total - prog);
+  const prog = nav.cum[best] + bt * ((nav.cum[best + 1] ?? nav.cum[best]) - nav.cum[best]), left = Math.max(0, nav.total - prog);
   const nextI = nav.man.findIndex(m => m.at > prog + 0.01 && ![1, 2, 3].includes(m.t));
   const next = nav.man[nextI], after = nav.man[nextI + 1];
   document.body.classList.add('navon'); $('navCard').hidden = false;

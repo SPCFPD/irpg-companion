@@ -179,7 +179,11 @@ main > section.page:not(.on){display:none!important}
     <svg viewBox="0 0 300 300" aria-hidden="true">
       <circle cx="150" cy="150" r="128" fill="none" stroke="#1d2836" stroke-width="18" stroke-linecap="round" stroke-dasharray="603 804" transform="rotate(135 150 150)"/>
       <circle id="spdArc" cx="150" cy="150" r="128" fill="none" stroke="#3ee0b5" stroke-width="18" stroke-linecap="round" stroke-dasharray="0 804" transform="rotate(135 150 150)" style="transition:stroke-dasharray .4s,stroke .3s"/>
+      <circle cx="150" cy="150" r="111.5" fill="none" stroke="#0c121a" stroke-opacity=".35" stroke-width="10" stroke-linecap="round" stroke-dasharray="525.4 700.6" transform="rotate(135 150 150)"/>
+      <circle id="pwrArc" cx="150" cy="150" r="111.5" fill="none" stroke="#7ee0ff" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 700.6" transform="rotate(135 150 150)" style="transition:stroke-dasharray .5s,stroke .3s"/>
       <circle cx="150" cy="150" r="104" fill="#0c121a" stroke="#223042" stroke-width="1.5"/>
+      <path id="pwrPath" d="M45.2 111.9 A111.5 111.5 0 0 1 254.8 111.9" fill="none"/>
+      <text font-family="Inter,sans-serif" font-size="10.5" font-weight="800" letter-spacing=".6" fill="#e6f7ff" stroke="#0c121a" stroke-width="3" paint-order="stroke" dy="3.6"><textPath href="#pwrPath" startOffset="50%" text-anchor="middle" id="pwrTxt">POWER –</textPath></text>
     </svg>
     <div class="mid">
       <span id="v_spd" class="num">–</span>
@@ -463,6 +467,10 @@ function render(){
   { const lit = Math.round((rpm || 0) / 500);                 // 14 segments x 500 rpm
     document.querySelectorAll('#rpmSegs i').forEach((e, i) => { e.className = i < lit ? (i >= 11 ? 'r' : i >= 9 ? 'y' : 'g') : (i >= 11 ? 'rz' : ''); }); }
   $('spdArc').setAttribute('stroke-dasharray', `${(Math.min(1, (S.spd || 0) / 100) * 603).toFixed(1)} 804`);
+  { const f = S.hp != null ? Math.max(0, Math.min(1, S.hp / 280)) : 0;      // power as share of the 3.6's 280 hp
+    $('pwrArc').setAttribute('stroke-dasharray', `${(f * 525.4).toFixed(1)} 700.6`);
+    $('pwrArc').setAttribute('stroke', f > 0.8 ? '#ffcc4d' : '#7ee0ff');
+    $('pwrTxt').textContent = S.hp != null ? `POWER ${Math.round(S.hp)} HP · ${Math.round(f * 100)}%` : 'POWER –'; }
   $('v_spd').textContent = S.spd == null ? '–' : Math.round(S.spd);
   $('v_gear').textContent = S.gear == null ? (S.spd != null && S.spd < 4 && S.rpm > 300 ? 'stop' : '–') : S.gear;
   $('v_ambTop').textContent = S.amb == null ? '–' : Math.round(S.amb) + '°';

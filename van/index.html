@@ -199,23 +199,6 @@ body.navon #v_spd{font-size:clamp(70px,22vw,88px)}
     </div>
     <div class="nv-sum"><b id="navRem" class="num">–</b><span>·</span><b id="navEta" class="num">–</b><span>·</span><span>arrive <b id="navArr" class="num">–</b></span><span id="navThen"></span></div>
   </div>
-  <div id="hdg" aria-live="polite" title="Heading from GPS (direction of travel)">
-    <svg viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="50" r="47" fill="#0c121a" stroke="#3b4f66" stroke-width="4"/>
-      <g id="hdgTicks"></g>
-      <g id="hdgArrow"><path d="M50 8 L64 60 L50 50 L36 60 Z" fill="#3ee0b5"/></g>
-    </svg>
-    <b id="hdgDir">–</b><span id="hdgDeg"></span>
-    <span class="amb" title="Outside temperature">
-      <svg viewBox="0 0 20 44" aria-hidden="true">
-        <rect x="6" y="2" width="8" height="30" rx="4" fill="#0c121a" stroke="#cfe3f3" stroke-width="1.6"/>
-        <rect id="thermoFill" x="8.2" y="30" width="3.6" height="4" rx="1.8" fill="#ff6b4a"/>
-        <circle id="thermoBulb" cx="10" cy="36" r="6" fill="#ff6b4a" stroke="#cfe3f3" stroke-width="1.6"/>
-        <path d="M14 9h2.5M14 15h2.5M14 21h2.5M14 27h2.5" stroke="#cfe3f3" stroke-width="1.2" stroke-linecap="round"/>
-      </svg>
-      <span id="v_ambTop">–</span>
-    </span>
-  </div>
   <div class="dial">
     <svg viewBox="0 0 300 300" aria-hidden="true">
       <circle cx="150" cy="150" r="128" fill="none" stroke="#1d2836" stroke-width="18" stroke-linecap="round" stroke-dasharray="603 804" transform="rotate(135 150 150)"/>
@@ -232,6 +215,23 @@ body.navon #v_spd{font-size:clamp(70px,22vw,88px)}
       <span id="v_gear">–</span>
       <span class="gl">gear</span>
     </div>
+    <div id="hdg" aria-live="polite" title="Heading from GPS (direction of travel)">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="47" fill="#0c121a" stroke="#3b4f66" stroke-width="4"/>
+      <g id="hdgTicks"></g>
+      <g id="hdgArrow"><path d="M50 8 L64 60 L50 50 L36 60 Z" fill="#3ee0b5"/></g>
+    </svg>
+    <span class="hd-t"><b id="hdgDir">–</b><span id="hdgDeg"></span></span>
+  </div>
+    <span class="amb" id="ambBox" title="Outside temperature">
+      <svg viewBox="0 0 20 44" aria-hidden="true">
+        <rect x="6" y="2" width="8" height="30" rx="4" fill="#0c121a" stroke="#cfe3f3" stroke-width="1.6"/>
+        <rect id="thermoFill" x="8.2" y="30" width="3.6" height="4" rx="1.8" fill="#ff6b4a"/>
+        <circle id="thermoBulb" cx="10" cy="36" r="6" fill="#ff6b4a" stroke="#cfe3f3" stroke-width="1.6"/>
+        <path d="M14 9h2.5M14 15h2.5M14 21h2.5M14 27h2.5" stroke="#cfe3f3" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>
+      <span id="v_ambTop">–</span>
+    </span>
     <div id="lim" hidden title="Posted speed limit (OpenStreetMap)"><span>SPEED<br>LIMIT</span><b id="limN"></b></div>
   </div>
   <div class="tach" aria-label="Engine RPM">
@@ -1763,5 +1763,55 @@ render();
 route();
 }
 </script>
+<style>
+/* ---- compact driving screen ---- */
+#drive{gap:8px}
+.dhead h1{font-size:17px}
+#hdg{position:absolute;left:-30px;top:0;display:flex;flex-direction:column;align-items:center;gap:1px;width:62px;padding:5px 0 4px;border-radius:14px;background:#0c121acc;border:1px solid #ffffff1f;z-index:2}
+#hdg svg,#ambBox svg{position:static;inset:auto}
+#hdg svg{width:40px;height:40px}
+#hdg .hd-t{display:flex;align-items:baseline;gap:3px}
+#hdgDir{font-size:24px}
+#hdgDeg{font-size:14px;color:#b9cadb}
+#ambBox{position:absolute;left:-30px;bottom:30px;background:#0c121acc!important;display:flex;align-items:center;gap:4px;padding:3px 9px 3px 4px;border-radius:14px;background:#0c121a99;border:1px solid #ffffff1f;z-index:2}
+#ambBox svg{width:15px;height:33px;flex:none}
+#v_ambTop{font:700 21px/1 "Space Grotesk",sans-serif;color:#fff}
+.dial{width:min(282px,72vw);margin-bottom:-38px}
+#v_spd{font-size:clamp(76px,24vw,96px)}
+.dial .mph{font-size:15px;margin-top:2px}
+.dial .gl{font-size:11px;margin-top:1px}
+#v_gear{margin-top:6px;padding:2px 11px;font-size:21px}
+#lim{width:52px;right:-24px;top:0}#lim b{font-size:24px}
+body.navon .dial{width:min(236px,61vw);margin-bottom:-32px}
+body.navon #v_spd{font-size:clamp(62px,19vw,76px)}
+body.navon #ambBox{bottom:22px}
+#navCard{padding:8px 10px 7px;border-radius:16px}
+.nv-top{gap:10px}
+.nv-ic{width:46px;height:46px;border-radius:12px}
+.nv-ic svg{width:36px;height:36px}
+.nv-dist{font-size:24px}
+.nv-instr{font-size:15px;margin-top:2px;-webkit-line-clamp:1;display:-webkit-box}
+#navEnd{width:38px;min-height:38px;height:38px}
+.nv-sum{margin-top:6px;padding-top:5px;font-size:13px;gap:5px}
+.nv-sum b{font-size:16px}
+.tach{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:7px 12px 6px;border-radius:14px}
+.tach .top{flex-direction:column;align-items:flex-start;grid-row:span 2;min-width:58px}
+.tach .top span{font-size:11px;order:2}
+#v_rpm{font-size:21px;line-height:1}
+#rpmSegs{margin-top:0;gap:3px}
+#rpmSegs i{height:11px}
+.tach .scale{margin-top:2px;font-size:10px}
+.cells{gap:8px}
+.cell{padding:6px 4px;border-radius:14px}
+.cell .n{font-size:25px}
+.cell .lbl{font-size:12px}
+#sysLine{padding:6px 12px;font-size:13.5px;border-radius:12px}
+#sysLine i{width:8px;height:8px}
+.dock{padding:5px 6px;border-radius:18px;gap:4px}
+.dock a{min-height:44px;gap:2px;font-size:11px}
+.dock svg{width:23px;height:23px}
+
+
+</style>
 </body>
 </html>

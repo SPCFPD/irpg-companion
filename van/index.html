@@ -100,6 +100,29 @@ main > section.page:not(.on){display:none!important}
 <style>
 
 .card{background:linear-gradient(165deg,#25334a,#1b2633);border:1px solid #4a5f78;border-radius:22px;padding:14px;box-shadow:0 8px 24px #0006}
+ #navCard{background:linear-gradient(165deg,#173a2f,#10261f);border:1.5px solid #2f8f74;border-radius:20px;padding:12px 12px 10px;box-shadow:0 8px 24px #0006}
+#navCard[hidden]{display:none}
+.nv-top{display:flex;align-items:center;gap:12px}
+.nv-ic{width:58px;height:58px;flex:none;border-radius:16px;background:#3ee0b5;display:flex;align-items:center;justify-content:center}
+.nv-ic svg{width:44px;height:44px;fill:none;stroke:#06281f;stroke-width:4.2;stroke-linecap:round;stroke-linejoin:round}
+.nv-main{flex:1;min-width:0}
+.nv-dist{font:700 30px/1 "Space Grotesk",sans-serif;color:#fff}
+.nv-instr{font-size:16px;font-weight:700;color:#d9f7ec;margin-top:4px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#navEnd{flex:none;width:44px;padding:0;background:#0c121a66;border-color:#2f8f74;color:#bdf3e2}
+.nv-sum{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;margin-top:8px;padding-top:8px;border-top:1px solid #2f8f7466;font-size:15px;font-weight:600;color:#bdf3e2}
+.nv-sum b{font:700 18px "Space Grotesk",sans-serif;color:#fff}
+#navThen{margin-left:auto;color:#9fd8c8}
+body.navon .dial{width:min(250px,64vw)}
+body.navon #v_spd{font-size:clamp(70px,22vw,88px)}
+#navPlan h2{font:700 18px "Space Grotesk",sans-serif;margin:0 0 10px}
+#navForm{display:flex;gap:8px}
+#navQ{flex:1;min-width:0;font:16px Inter,sans-serif;padding:10px 12px;border-radius:12px;border:1px solid #4a5f78;background:#0c121a;color:var(--ink)}
+.nres{display:grid;gap:6px;margin-top:10px}
+.nres button{text-align:left;padding:8px 12px;min-height:52px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.nres button b{font-size:15px}.nres button span{font-size:13px;color:var(--dim);font-weight:500}
+#navMsg{margin:10px 0 0;color:var(--dim);font-size:14px}
+#navActive{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+#navActive a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-decoration:none;font-weight:600}
 #drive{min-height:calc(100dvh - 28px);display:flex;flex-direction:column;gap:14px}
 .dhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dhead h1{font:700 19px/1.1 "Space Grotesk",sans-serif;margin:0;flex:1 0 auto;white-space:nowrap}
@@ -168,6 +191,14 @@ main > section.page:not(.on){display:none!important}
     <button id="dBtn">Demo</button>
   </div>
   <div id="note"></div>
+  <div id="navCard" hidden>
+    <div class="nv-top">
+      <div class="nv-ic"><svg viewBox="0 0 48 48" id="navIcon" aria-hidden="true"></svg></div>
+      <div class="nv-main"><div class="nv-dist num" id="navDist">–</div><div class="nv-instr" id="navInstr">Starting route…</div></div>
+      <button id="navEnd" aria-label="End navigation"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="nv-sum"><b id="navRem" class="num">–</b><span>·</span><b id="navEta" class="num">–</b><span>·</span><span>arrive <b id="navArr" class="num">–</b></span><span id="navThen"></span></div>
+  </div>
   <div id="hdg" aria-live="polite" title="Heading from GPS (direction of travel)">
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <circle cx="50" cy="50" r="47" fill="#0c121a" stroke="#3b4f66" stroke-width="4"/>
@@ -256,7 +287,16 @@ main > section.page:not(.on){display:none!important}
 </style>
 <section id="pg-engine" class="page"><div class="pbar"><a href="#">‹ Drive</a><h1>Engine</h1></div><div class="grid" id="g_engine"></div></section>
 <section id="pg-fuel" class="page"><div class="pbar"><a href="#">‹ Drive</a><h1>Fuel</h1></div><div class="grid" id="g_fuel"></div></section>
-<section id="pg-trips" class="page"><div class="pbar"><a href="#">‹ Drive</a><h1>Trips</h1></div><div class="grid" id="g_trips"></div></section>
+<section id="pg-trips" class="page"><div class="pbar"><a href="#">‹ Drive</a><h1>Trips</h1></div>
+<div class="card" id="navPlan" style="margin-bottom:12px">
+  <h2>Navigate</h2>
+  <form id="navForm"><input id="navQ" type="search" enterkeyhint="search" placeholder="Where to? Address or place" autocomplete="off" aria-label="Destination"><button class="pri">Search</button></form>
+  <div class="nres" id="navRes"></div>
+  <div class="nres" id="navRecent"></div>
+  <div id="navActive" hidden></div>
+  <p id="navMsg">Routes and turns come from OpenStreetMap. The turn card shows on the Drive screen.</p>
+</div>
+<div class="grid" id="g_trips"></div></section>
 <style>
 .more{font:700 18px "Space Grotesk",sans-serif;margin:4px 0 10px}
 .more small{font:400 13px Inter,sans-serif;color:var(--dim);margin-left:6px}
@@ -972,6 +1012,7 @@ function startHeading(){
   try {
     hdgWatch = navigator.geolocation.watchPosition(p => {
       gpsPos = {lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 20};
+      navTick();
       const h = p.coords.heading, v = p.coords.speed;           // heading is only meaningful while moving
       if (h != null && !isNaN(h) && (v == null || v > 1.3)) { hdgLast = h; showHeading(h, false); }
       else if (hdgLast != null) showHeading(hdgLast, true);       // stopped: hold last heading, dimmed
@@ -1466,6 +1507,159 @@ $('tCrit').addEventListener('click', () => {
   addEventListener('hashchange', () => setTimeout(kick, 50));
   setInterval(kick, 1000);                                                     // wakes the loop when you start moving
 }
+
+
+// ---------- turn-by-turn navigation (OpenStreetMap: Photon/Nominatim search, Valhalla routing) ----------
+let nav = null, navOff = 0, navLastRoute = 0, navRouting = false;
+try { nav = JSON.parse(localStorage.getItem('vanNav')); } catch {}
+const saveNav = () => { try { nav ? localStorage.setItem('vanNav', JSON.stringify(nav)) : localStorage.removeItem('vanNav'); } catch {} };
+const escH = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function decode6(str){           // Valhalla polyline, 6-digit precision
+  let i = 0, lat = 0, lon = 0; const out = [];
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let b, sh = 0, r = 0;
+      do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+      const d = r & 1 ? ~(r >> 1) : r >> 1;
+      if (k === 0) lat += d; else lon += d;
+    }
+    out.push([lat / 1e6, lon / 1e6]);
+  }
+  return out;
+}
+const miBetween = (a, b) => distM({lat: a[0], lon: a[1]}, {lat: b[0], lon: b[1]}) / 1609.34;
+const GLYPH = {
+  straight: '<path d="M24 42V8M13 19L24 8l11 11"/>',
+  right: '<path d="M16 42V26a8 8 0 0 1 8-8h16M32 10l8 8-8 8"/>',
+  left: '<g transform="translate(48 0) scale(-1 1)"><path d="M16 42V26a8 8 0 0 1 8-8h16M32 10l8 8-8 8"/></g>',
+  slightR: '<g transform="rotate(40 24 28)"><path d="M24 42V8M13 19L24 8l11 11"/></g>',
+  slightL: '<g transform="rotate(-40 24 28)"><path d="M24 42V8M13 19L24 8l11 11"/></g>',
+  sharpR: '<g transform="rotate(130 24 26)"><path d="M24 42V8M13 19L24 8l11 11"/></g>',
+  sharpL: '<g transform="rotate(-130 24 26)"><path d="M24 42V8M13 19L24 8l11 11"/></g>',
+  uturn: '<path d="M30 42V20a8 8 0 0 0-16 0v14M8 28l6 6 6-6"/>',
+  round: '<circle cx="24" cy="18" r="8"/><path d="M24 42V26M30 6l2 6-6 2"/>',
+  dest: '<path d="M14 42V7M14 8h20l-5 7 5 7H14"/>',
+};
+function glyphFor(t){
+  if ([4, 5, 6].includes(t)) return 'dest';
+  if ([9, 18, 20, 23, 37, 2].includes(t)) return 'slightR';
+  if ([16, 19, 21, 24, 38, 3].includes(t)) return 'slightL';
+  if (t === 10) return 'right'; if (t === 15) return 'left';
+  if (t === 11) return 'sharpR'; if (t === 14) return 'sharpL';
+  if (t === 12 || t === 13) return 'uturn';
+  if (t === 26 || t === 27) return 'round';
+  return 'straight';
+}
+const shortTurn = t => ({right: 'Right', left: 'Left', slightR: 'Bear right', slightL: 'Bear left', sharpR: 'Sharp right', sharpL: 'Sharp left', uturn: 'U-turn', round: 'Roundabout', dest: 'Arrive', straight: 'Straight'})[glyphFor(t)];
+async function planRoute(from, dest){
+  const body = {locations: [{lat: from.lat, lon: from.lon}, {lat: dest.lat, lon: dest.lon}], costing: 'auto', units: 'miles', directions_options: {units: 'miles'}};
+  if (hdgLast != null) { body.locations[0].heading = Math.round(hdgLast); body.locations[0].heading_tolerance = 60; }
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)), {signal: ctl.signal});
+  clearTimeout(t);
+  if (!r.ok) throw new Error(r.status === 400 ? 'no driving route found' : 'route service HTTP ' + r.status);
+  const j = await r.json(), leg = j.trip && j.trip.legs && j.trip.legs[0];
+  if (!leg) throw new Error('no route returned');
+  const pts = decode6(leg.shape), cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + miBetween(pts[i - 1], pts[i]));
+  const man = leg.maneuvers.map(m => ({t: m.type, ins: (m.instruction || '').replace(/\.$/, ''), at: cum[Math.min(m.begin_shape_index, cum.length - 1)], street: (m.street_names || [])[0] || ''}));
+  return {dest, pts, cum, man, total: cum[cum.length - 1], time: j.trip.summary ? j.trip.summary.time : leg.summary.time, idx: 0, started: Date.now()};
+}
+async function startNav(dest){
+  if (!gpsPos) { $('navMsg').textContent = 'Waiting for GPS — allow Location for Bluefy, then try again.'; return; }
+  $('navMsg').textContent = 'Planning route to ' + dest.name + '…';
+  try {
+    nav = await planRoute(gpsPos, dest); navLastRoute = Date.now(); navOff = 0; saveNav();
+    let rec = []; try { rec = JSON.parse(localStorage.getItem('vanNavRecent')) || []; } catch {}
+    rec = [dest, ...rec.filter(r => r.name !== dest.name)].slice(0, 5);
+    try { localStorage.setItem('vanNavRecent', JSON.stringify(rec)); } catch {}
+    $('navRes').innerHTML = ''; $('navQ').value = '';
+    $('navMsg').textContent = `${nav.total.toFixed(1)} mi · about ${fmtDur(nav.time)} to ${dest.name}.`;
+    showRecent(); navTick(); location.hash = '';
+  } catch (e) { $('navMsg').textContent = "Couldn't plan the route: " + (e.name === 'AbortError' ? 'the route service timed out' : e.message) + '.'; }
+}
+function endNav(){ nav = null; saveNav(); document.body.classList.remove('navon'); $('navCard').hidden = true; showRecent(); }
+const fmtDur = sec => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' m'; };
+const fmtMi = mi => mi < 0.1 ? Math.round(mi * 5280 / 50) * 50 + ' ft' : mi < 10 ? mi.toFixed(1) + ' mi' : Math.round(mi) + ' mi';
+async function reroute(){
+  if (navRouting || !nav || Date.now() - navLastRoute < 20000) return;
+  navRouting = true; $('navInstr').textContent = 'Re-routing…';
+  try { const n = await planRoute(gpsPos, nav.dest); nav = n; navLastRoute = Date.now(); navOff = 0; saveNav(); log('Navigation: re-routed'); }
+  catch (e) { log('Navigation reroute: ' + e.message); }
+  navRouting = false;
+}
+function navTick(){
+  if (!nav || !gpsPos) { document.body.classList.remove('navon'); $('navCard').hidden = true; return; }
+  // nearest point on the route, searching ahead of where we were (falls back to the whole route)
+  const here = [gpsPos.lat, gpsPos.lon];
+  let best = -1, bd = 1e9;
+  const scan = (a, b) => { for (let i = Math.max(0, a); i < Math.min(nav.pts.length, b); i++) { const d = miBetween(here, nav.pts[i]); if (d < bd) { bd = d; best = i; } } };
+  scan(nav.idx - 5, nav.idx + 400);
+  if (bd * 1609 > 150) scan(0, nav.pts.length);
+  nav.idx = best;
+  const offM = bd * 1609, tol = Math.max(60, (gpsPos.acc || 20) * 2);
+  navOff = offM > tol ? navOff + 1 : 0;
+  if (navOff >= 4) reroute();
+  const prog = nav.cum[best], left = Math.max(0, nav.total - prog);
+  const nextI = nav.man.findIndex(m => m.at > prog + 0.01 && ![1, 2, 3].includes(m.t));
+  const next = nav.man[nextI], after = nav.man[nextI + 1];
+  document.body.classList.add('navon'); $('navCard').hidden = false;
+  if (left < 0.04 || !next) {
+    $('navIcon').innerHTML = GLYPH.dest; $('navDist').textContent = 'Arrived';
+    $('navInstr').textContent = nav.dest.name; $('navRem').textContent = '0 mi'; $('navEta').textContent = '0 min'; $('navArr').textContent = 'now'; $('navThen').textContent = '';
+    if (!nav.arrivedAt) { nav.arrivedAt = Date.now(); saveNav(); }
+    if (Date.now() - nav.arrivedAt > 60000) endNav();
+    return;
+  }
+  $('navIcon').innerHTML = GLYPH[glyphFor(next.t)];
+  $('navDist').textContent = fmtMi(next.at - prog);
+  $('navInstr').textContent = navRouting ? 'Re-routing…' : next.ins || shortTurn(next.t);
+  const secLeft = nav.time * (left / nav.total);
+  $('navRem').textContent = fmtMi(left); $('navEta').textContent = fmtDur(secLeft);
+  $('navArr').textContent = new Date(Date.now() + secLeft * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  $('navThen').textContent = after && after.at - next.at < 0.25 ? 'then ' + shortTurn(after.t) : '';
+}
+function showRecent(){
+  let rec = []; try { rec = JSON.parse(localStorage.getItem('vanNavRecent')) || []; } catch {}
+  $('navRecent').innerHTML = rec.length && !nav ? '<span class="lbl">Recent</span>' + rec.map((r, i) => `<button type="button" data-rec="${i}"><b>${escH(r.name)}</b><span>${escH(r.sub || '')}</span></button>`).join('') : '';
+  $('navRecent').querySelectorAll('button').forEach(b => b.addEventListener('click', () => startNav(rec[+b.dataset.rec])));
+  const a = $('navActive');
+  a.hidden = !nav;
+  a.innerHTML = nav ? `<span class="lbl" style="width:100%">Navigating to <b>${escH(nav.dest.name)}</b></span><a href="https://maps.apple.com/?daddr=${nav.dest.lat},${nav.dest.lon}&dirflg=d">Voice in Apple Maps</a><button type="button" id="navStop">End navigation</button>` : '';
+  if (nav) $('navStop').addEventListener('click', endNav);
+}
+async function searchPlaces(q){
+  const near = gpsPos ? `&lat=${gpsPos.lat.toFixed(4)}&lon=${gpsPos.lon.toFixed(4)}` : '';
+  try {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en${near}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    return (j.features || []).map(f => {
+      const p = f.properties || {}, [lon, lat] = f.geometry.coordinates;
+      const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+      return {lat, lon, name: p.name || street || p.city || q, sub: [p.name ? street : '', p.city || p.county, p.state].filter(Boolean).join(', ')};
+    });
+  } catch {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&q=${encodeURIComponent(q)}`);
+    const j = await r.json();
+    return j.map(x => ({lat: +x.lat, lon: +x.lon, name: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 4).join(',').trim()}));
+  }
+}
+$('navForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('navQ').value.trim(); if (!q) return;
+  $('navQ').blur(); $('navMsg').textContent = 'Searching…'; $('navRes').innerHTML = '';
+  try {
+    const res = await searchPlaces(q);
+    if (!res.length) { $('navMsg').textContent = 'No places found. Try adding a city or state.'; return; }
+    $('navMsg').textContent = 'Tap a destination to start.';
+    $('navRes').innerHTML = res.map((r, i) => `<button type="button" data-i="${i}"><b>${escH(r.name)}</b><span>${escH(r.sub)}</span></button>`).join('');
+    $('navRes').querySelectorAll('button').forEach(b => b.addEventListener('click', () => startNav(res[+b.dataset.i])));
+  } catch (err) { $('navMsg').textContent = "Search didn't reach the map service: " + err.message; }
+});
+$('navEnd').addEventListener('click', endNav);
+showRecent();
+if (nav) navTick();
 
 // ---------- demo mode ----------
 let demoTimer;

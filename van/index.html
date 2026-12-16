@@ -116,7 +116,10 @@ main > section.page:not(.on){display:none!important}
 #hdgDeg{font:700 26px/1 "Space Grotesk",sans-serif;color:#9fb4c8}
 #hdg.stale #hdgDir,#hdg.stale #hdgDeg,#hdg.stale svg{opacity:.55}
 #hdg .sep{width:1px;height:28px;background:#2a394b;margin:0 4px}
-#v_ambTop{font:700 26px/1 "Space Grotesk",sans-serif;color:#9fd8ff}
+#hdg .amb{display:flex;align-items:center;gap:6px;margin-left:10px;padding:4px 12px 4px 6px;border-radius:16px;background:#0c121a66;border:1px solid #ffffff1f}
+#hdg .amb svg{width:20px;height:44px;flex:none}
+#thermoFill,#thermoBulb{transition:y .6s,height .6s,fill .6s}
+#v_ambTop{font:700 30px/1 "Space Grotesk",sans-serif;color:#fff}
 .dial{position:relative;width:min(300px,78vw);aspect-ratio:1;align-self:center;margin-bottom:-34px}
 .dial svg{position:absolute;inset:0;width:100%;height:100%}
 .dial .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
@@ -172,8 +175,15 @@ main > section.page:not(.on){display:none!important}
       <g id="hdgArrow"><path d="M50 8 L64 60 L50 50 L36 60 Z" fill="#3ee0b5"/></g>
     </svg>
     <b id="hdgDir">–</b><span id="hdgDeg"></span>
-    <span class="sep"></span>
-    <span id="v_ambTop" title="Outside temperature">–</span>
+    <span class="amb" title="Outside temperature">
+      <svg viewBox="0 0 20 44" aria-hidden="true">
+        <rect x="6" y="2" width="8" height="30" rx="4" fill="#0c121a" stroke="#cfe3f3" stroke-width="1.6"/>
+        <rect id="thermoFill" x="8.2" y="30" width="3.6" height="4" rx="1.8" fill="#ff6b4a"/>
+        <circle id="thermoBulb" cx="10" cy="36" r="6" fill="#ff6b4a" stroke="#cfe3f3" stroke-width="1.6"/>
+        <path d="M14 9h2.5M14 15h2.5M14 21h2.5M14 27h2.5" stroke="#cfe3f3" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>
+      <span id="v_ambTop">–</span>
+    </span>
   </div>
   <div class="dial">
     <svg viewBox="0 0 300 300" aria-hidden="true">
@@ -474,6 +484,10 @@ function render(){
   $('v_spd').textContent = S.spd == null ? '–' : Math.round(S.spd);
   $('v_gear').textContent = S.gear == null ? (S.spd != null && S.spd < 4 && S.rpm > 300 ? 'stop' : '–') : S.gear;
   $('v_ambTop').textContent = S.amb == null ? '–' : Math.round(S.amb) + '°';
+  { const t = S.amb, f = t == null ? 0.1 : Math.max(0.06, Math.min(1, (t + 10) / 120));   // -10°F … 110°F fills the tube
+    const h = 26 * f, col = t == null ? '#7f8fa3' : t <= 32 ? '#6cc8ff' : t <= 55 ? '#9fd8ff' : t <= 85 ? '#ffb04a' : '#ff5d4a';
+    $('thermoFill').setAttribute('y', (32 - h).toFixed(1)); $('thermoFill').setAttribute('height', (h + 4).toFixed(1));
+    $('thermoFill').setAttribute('fill', col); $('thermoBulb').setAttribute('fill', col); }
   if (S.mapk != null) S.map = S.mapk * 0.145038;
   // No MAF sensor (3.6 Pentastar is speed-density): estimate airflow from MAP, RPM and intake temp
   if (supported && !supported.has('10') && S.mapk != null && S.rpm != null) {

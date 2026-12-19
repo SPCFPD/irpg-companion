@@ -29,6 +29,8 @@ main{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:12px 14px
 
 <style>
 #fuelBan{display:none;align-items:center;gap:10px;margin-bottom:12px;padding:10px 14px;border-radius:18px;background:linear-gradient(90deg,#3a2a08,#2a1f0a);border:1.5px solid #c99a2a;color:#ffe3a1;box-shadow:0 0 18px #ffcc4d33}
+#hotBan{display:none;align-items:center;gap:10px;margin-bottom:12px;padding:10px 14px;border-radius:18px;background:linear-gradient(90deg,#46200a,#2c160a);border:1.5px solid #ff8a3d;color:#ffd0b0;box-shadow:0 0 18px #ff8a3d44}
+#hotBan svg{flex:none;width:28px;height:28px}#hotBan b{font-family:"Space Grotesk",sans-serif;font-size:18px}#hotBan .t{flex:1}
 #fuelBan.vlow{border-color:#ff8a3d;background:linear-gradient(90deg,#46200a,#2c160a);color:#ffd0b0}
 #fuelBan svg{flex:none;width:28px;height:28px}
 #fuelBan b{font-family:"Space Grotesk",sans-serif;font-size:18px}
@@ -43,6 +45,10 @@ main{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:12px 14px
   <div id="fuelBan" role="status">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16"/><path d="M3 21h12"/><path d="M6 9h6"/><path d="M14 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>
     <div class="t"><b id="fuelHead">Low fuel</b><div id="fuelSub" style="font-size:14px"></div></div>
+  </div>
+  <div id="hotBan" role="status">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>
+    <div class="t"><b id="hotHead">Running hot</b><div id="hotSub" style="font-size:14px"></div></div>
   </div>
   <div id="crit" role="alert">
     <div class="h" id="critMsg"></div>
@@ -81,7 +87,7 @@ main > section.page:not(.on){display:none!important}
   <div class="live" id="live"></div>
   <div class="card chc">
     <h2>Temperatures · last 30 min</h2>
-    <div class="leg"><span><i style="border-color:#3ee0b5;border-top-width:3px"></i>Trans</span><span><i style="border-color:#ff9f5a"></i>Coolant</span><span><i style="border-color:#ffcc4d;border-top-style:dashed"></i>220 caution</span><span><i style="border-color:#ff5d5d;border-top-style:dashed"></i>240 hot</span></div>
+    <div class="leg"><span><i style="border-color:#3ee0b5;border-top-width:3px"></i>Trans</span><span><i style="border-color:#ff9f5a"></i>Coolant</span><span><i style="border-color:#ffcc4d;border-top-style:dashed"></i>210 caution</span><span><i style="border-color:#ff5d5d;border-top-style:dashed"></i>230 hot</span></div>
     <canvas class="ch" id="chT"></canvas>
   </div>
   <div class="card chc">
@@ -310,9 +316,10 @@ body.navon #v_spd{font-size:clamp(70px,22vw,88px)}
 </style>
 <div class="card" id="alt" style="margin-top:12px">
   <h2>Alerts</h2>
-  <p><b>Low fuel</b> chime and banner at about 1/8 tank (12%, roughly 3 gallons), and a second chime at 10%. <b>Alarm</b> with a flashing red box: oil pressure under 8 psi at idle or under 20 psi above 1,200 rpm, coolant 240°F or more, transmission 245°F or more. If your phone's ring/silent switch is on silent, sounds may not play.</p>
+  <p><b>Low fuel</b> chime and banner at about 1/8 tank (12%, roughly 3 gallons), and a second chime at 10%. <b>Alarm</b> with a flashing red box: oil pressure under 8 psi at idle or under 20 psi above 1,200 rpm, coolant 230°F or more, transmission 235°F or more. <b>Hot warning</b> banner with one chime when coolant or transmission goes above 220°F; tiles turn yellow above 210°F. If your phone's ring/silent switch is on silent, sounds may not play.</p>
   <div class="row">
     <button id="tFuel">Test low fuel</button>
+    <button id="tHot">Test hot warning</button>
     <button id="tCrit">Test alarm</button>
   </div>
 </div>
@@ -427,8 +434,8 @@ const ICONS = {
   drop:     '<path d="M12 3c3.6 4.5 5.8 7.8 5.8 10.6a5.8 5.8 0 0 1-11.6 0C6.2 10.8 8.4 7.5 12 3z"/><path d="M9.4 14.2a2.6 2.6 0 0 0 2.6 2.6"/>',
 };
 const TILES = [
-  {k:'trans', ic:'gear', ac:'#4fe3c1',n:'Trans temp',u:'°F', d:0, go:true, g:[100,260], warn:v => v > 240 ? 'bad' : v > 220 ? 'warn' : ''},
-  {k:'clt', ic:'coolant', ac:'#ff9f5a',  n:'Coolant',   u:'°F', d:0, g:[100,260], warn:v => v > 230 ? 'bad' : v > 220 ? 'warn' : ''},
+  {k:'trans', ic:'gear', ac:'#4fe3c1',n:'Trans temp',u:'°F', d:0, go:true, g:[100,260], warn:v => v > 230 ? 'bad' : v > 210 ? 'warn' : ''},
+  {k:'clt', ic:'coolant', ac:'#ff9f5a',  n:'Coolant',   u:'°F', d:0, g:[100,260], warn:v => v > 220 ? 'bad' : v > 210 ? 'warn' : ''},
   {k:'oilp', ic:'oilcan', ac:'#f4c430', n:'Oil pressure',u:'psi',d:0, g:[0,100], warn:v => S.rpm > 400 && v < 8 ? 'bad' : ''},
   {k:'volt', ic:'battery', ac:'#7ab8ff', n:'Battery',   u:'V',  d:1, g:[10,16], warn:v => v < 11.8 || v > 15.2 ? 'bad' : v < 12.2 ? 'warn' : ''},
   {k:'fuel', ic:'fuel', ac:'#ffcf7a', n:'Fuel level',u:'%',  d:0, g:[0,100], warn:v => v < 12 ? 'warn' : ''},
@@ -607,7 +614,7 @@ function render(){
   checkAlerts();
 }
 // Jump to the "Working hard" page when trans temp reaches caution (yellow).
-// Once per hot spell: if you go back to the dashboard it stays there until trans cools below 210°F.
+// Once per hot spell: if you go back to the dashboard it stays there until trans cools below 200°F.
 let autoArmed = true;
 function autoOpen(){
   const tr = S.trans;
@@ -1205,7 +1212,7 @@ async function tireScan(){
 }
 
 // ---------- "Working hard" page: live readings + 30-minute graphs ----------
-const HIST_MS = 30 * 60 * 1000, CAUTION = 220, HOT = 240;
+const HIST_MS = 30 * 60 * 1000, CAUTION = 210, HOT = 230;
 let hist = [], cursorT = null;
 function loadHist(){ try { hist = JSON.parse(localStorage.getItem('vanHist') || '[]').filter(p => Date.now() - p.t < HIST_MS); } catch { hist = []; } cursorT = null; }
 loadHist();
@@ -1404,9 +1411,9 @@ function alarmStop(){ clearInterval(alarmTimer); alarmTimer = null; setTimeout((
 const ALERTS = {
   oilp:  {test: () => S.oilp != null && S.rpm > 500 && (S.rpm < 1200 ? S.oilp < 8 : S.oilp < 20),
           msg: () => `OIL PRESSURE LOW · ${Math.round(S.oilp)} psi`, act: 'Pull over safely and shut the engine off.'},
-  clt:   {test: () => S.clt != null && S.clt >= 240,
+  clt:   {test: () => S.clt != null && S.clt >= 230,
           msg: () => `ENGINE OVERHEATING · ${Math.round(S.clt)}°F`, act: 'Ease off and pull over when safe. Don\'t open the radiator cap while hot.'},
-  trans: {test: () => S.trans != null && S.trans >= 245,
+  trans: {test: () => S.trans != null && S.trans >= 235,
           msg: () => `TRANSMISSION HOT · ${Math.round(S.trans)}°F`, act: 'Slow down, or pull over and let it cool.'},
 };
 const since = {}, acked = {};
@@ -1437,6 +1444,7 @@ function checkAlerts(){
       else if (!critKey && !acked[k] && now - since[k] > 3000) showCrit(k, a.msg(), a.act);   // must hold 3 s
     } else { delete since[k]; acked[k] = false; if (critKey === k) hideCrit(); }
   }
+  checkHot(now);
   // low fuel: level must stay down 10 s (fuel sloshes); clears after a refill (+3%)
   const f = S.fuel;
   if (f == null) return;
@@ -1447,12 +1455,43 @@ function checkAlerts(){
   } else { fuelPend = 0; if (fuelStage && f > FUEL_LOW + 3) fuelStage = 0; }
   showFuel(fuelStage, f, S.range);
 }
+// hot warning (not an alarm): banner + one chime when coolant or trans is above 220°F for 5 s;
+// clears below 217°F, chimes again only after cooling below 210°F
+const HOT_WARN = 220;
+const hotState = {trans: {on: false, since: 0, armed: true}, clt: {on: false, since: 0, armed: true}};
+function showHot(list, test){
+  const b = $('hotBan');
+  if (!list.length) { b.style.display = 'none'; return; }
+  b.style.display = 'flex';
+  $('hotHead').textContent = (list.length === 2 ? 'Engine and transmission running hot' : list[0].k === 'trans' ? 'Transmission running hot' : 'Engine running hot') + (test ? ' (test)' : '');
+  $('hotSub').textContent = list.map(x => `${x.k === 'trans' ? 'Trans' : 'Coolant'} ${Math.round(x.v)}°F`).join(' · ') + ' · ease off, downshift on climbs';
+}
+function checkHot(now){
+  const on = [];
+  for (const k of ['trans', 'clt']) {
+    const v = S[k], h = hotState[k];
+    if (v == null) { h.on = false; h.since = 0; continue; }
+    if (v < HOT_WARN - 10) h.armed = true;
+    if (!h.on && v > HOT_WARN) {
+      h.since = h.since || now;
+      if (now - h.since > 5000) { h.on = true; if (h.armed) { h.armed = false; chime(1); } }
+    } else if (v <= HOT_WARN) h.since = 0;
+    if (h.on && v < HOT_WARN - 3) h.on = false;
+    if (h.on) on.push({k, v});
+  }
+  showHot(on);
+}
 // test buttons: show exactly what the real alerts look and sound like
 $('tFuel').addEventListener('click', () => {
   testing = true; audioUnlock(); window.scrollTo({top: 0, behavior: 'smooth'});
   showFuel(1, 12, 70, true); chime(1);
   setTimeout(() => { showFuel(2, 10, 55, true); chime(2); }, 4000);
   setTimeout(() => { testing = false; showFuel(fuelStage, S.fuel ?? 0, S.range); }, 12000);
+});
+$('tHot').addEventListener('click', () => {
+  testing = true; audioUnlock(); window.scrollTo({top: 0, behavior: 'smooth'});
+  showHot([{k: 'trans', v: 224}], true); chime(1);
+  setTimeout(() => { testing = false; showHot([]); }, 8000);
 });
 $('tCrit').addEventListener('click', () => {
   testing = true; audioUnlock(); window.scrollTo({top: 0, behavior: 'smooth'});

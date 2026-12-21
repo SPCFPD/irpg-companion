@@ -316,7 +316,7 @@ body.navon #v_spd{font-size:clamp(70px,22vw,88px)}
 </style>
 <div class="card" id="alt" style="margin-top:12px">
   <h2>Alerts</h2>
-  <p><b>Low fuel</b> chime and banner at about 1/8 tank (12%, roughly 3½ gallons), and a second chime at 10%. <b>Alarm</b> with a flashing red box: coolant 230°F or more, transmission 235°F or more. <b>Hot warning</b> banner with one chime when coolant or transmission goes above 220°F; tiles turn yellow above 210°F. If your phone's ring/silent switch is on silent, sounds may not play.</p>
+  <p><b>Low fuel</b> chime and banner at about 1/8 tank (12%, roughly 4 gallons), and a second chime at 10%. <b>Alarm</b> with a flashing red box: coolant 230°F or more, transmission 235°F or more. <b>Hot warning</b> banner with one chime when coolant or transmission goes above 220°F; tiles turn yellow above 210°F. If your phone's ring/silent switch is on silent, sounds may not play.</p>
   <div class="row">
     <button id="tFuel">Test low fuel</button>
     <button id="tHot">Test hot warning</button>
@@ -505,7 +505,7 @@ try { const c = +localStorage.getItem('expRangeCal'); if (c > 0.5 && c < 1.7) ra
 const saveTrips = () => { try { localStorage.setItem('expTrips', JSON.stringify(trips)); } catch {} };
 setInterval(() => { if (!demo) saveTrips(); }, 10000);
 window.addEventListener('pagehide', saveTrips);
-const TANK_GAL = 28;   // 2017 Expedition (Expedition EL: 33.5)
+const TANK_GAL = 33.5;   // 2017 Expedition EL
 // odometer: your dash reading (set once) + miles counted from the speed signal; never below the ABS module's stored snapshot
 let odoCal = null;
 try { odoCal = JSON.parse(localStorage.getItem('expOdo')); } catch {}
@@ -577,7 +577,7 @@ function render(){
     } else S.odo = S.odoabs ?? null;
   }
   const on = $('odoNote'); if (on) on.textContent = odoCal ? 'tap to correct' : 'stored reading · tap to set';
-  // range: fuel level x 28 gal tank x your average mpg (long-run if known, else this trip, else 15)
+  // range: fuel level x 33.5 gal tank x your average mpg (long-run if known, else this trip, else 15)
   for (const k of ['A', 'B']) { const t = trips[k]; S['trip' + k] = t.gal > 0.02 ? t.mi / t.gal : null; const n = $('tn' + k); if (n) n.textContent = `${t.mi.toFixed(1)} mi since reset`; }
   // range uses Trip A (the trip you match to the dash) once it has 5+ miles; else the long-run average; else 15
   const useA = trips.A.mi > 5 && trips.A.gal > 0.05;

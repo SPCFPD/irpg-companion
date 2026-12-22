@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PSICC initial attack size-up card</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Size-Up Card">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111512);--ink:light-dark(#111512,#f3f5ef);--soft:light-dark(#4b534c,#b7c0b6);--line:light-dark(#8b948b,#66705f);--field:light-dark(#f3f5ef,#1d231e);--green:light-dark(#1d4a34,#16382a);--yel:#ffd21f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:46px;padding:8px 16px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+header{background:var(--green);color:#fff;padding:calc(14px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 14px max(20px,env(safe-area-inset-left));position:sticky;top:0;z-index:5}
+header>div,main{max-width:1080px;margin:auto}
+h1{font-size:23px;line-height:1.15;margin:0 0 10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+.bar select{flex:1 1 220px;min-height:46px;border-radius:8px;border:1.5px solid #ffffff80;background:var(--green);color:#fff;padding:0 10px}
+.bar button{background:transparent;color:#fff;border-color:#ffffff80}
+main{padding:18px max(20px,env(safe-area-inset-right)) 60px max(20px,env(safe-area-inset-left))}
+.top{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;color:var(--soft);font-size:15px;margin-bottom:12px}
+.top label{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--ink)}
+.top input{width:24px;height:24px;accent-color:var(--green)}
+#form{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px 14px}
+.f{grid-column:span var(--w)}
+.f>label,.lab{display:block;margin-bottom:4px;font-weight:400}
+.b>label,.b>.lab{font-weight:750}
+.f input,.f textarea{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--field);font-size:18px;margin:0}
+.f textarea{display:block;resize:none;overflow:hidden}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts button{text-align:left;background:var(--field)}
+.opts button b{margin-right:5px}
+.opts button[aria-pressed=true]{background:var(--yel);border-color:#111512;color:#111512;box-shadow:inset 0 0 0 1.5px #111512;font-weight:650}
+.f input.other{margin-top:8px}
+.hint{font-size:14px;color:var(--soft);font-weight:400}
+#gps{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:2px solid var(--ink);padding-top:16px}
+#go{background:var(--yel);color:#111512;border-color:#111512;font-weight:750;font-size:20px;min-height:58px;padding:8px 26px}
+#stat{flex:1 1 100%;margin:0;font-size:16px;white-space:pre-line}
+#stat:empty{display:none}
+hr{grid-column:1/-1;width:100%;border:0;border-top:2px solid var(--ink);margin:4px 0}
+.init .f:not(.b){display:none}
+.foot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-top:26px}
+#del{color:light-dark(#a31515,#ff9d94)}
+@media(max-width:700px){#form{grid-template-columns:repeat(2,minmax(0,1fr))}.f{grid-column:span min(2,var(--w))}.f.s{grid-column:span 1}header{position:static}}
+@media print{@page{margin:8mm}:root{color-scheme:light}body{font-size:8.5pt;line-height:1.2}header{position:static;background:none;color:#000;padding:0}h1{font-size:14pt;text-align:center;margin:0 0 6px}.bar,.top,#gps,.foot button,.noprint,.hint{display:none!important}main{padding:0;max-width:none}#form{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px 9px}.f{grid-column:span var(--w)!important}.f>label,.lab{margin:0}.f input,.f textarea{min-height:0;padding:1px 2px;border:0;border-bottom:1px solid #000;border-radius:0;background:none;font-size:9.5pt;line-height:1.2}.f textarea{height:auto!important;field-sizing:content}.opts{gap:3px 5px}.opts button{min-height:0;padding:1px 6px;border:1px solid #bbb;border-radius:4px;background:none}.opts button[aria-pressed=true]{border:2px solid #000;font-weight:800;box-shadow:none;background:none}.opts button[aria-pressed=true]::before{content:"✓ "}.foot{margin-top:8px}hr{margin:0}}
+</style></head><body>
+<header><div><h1>PSICC initial attack size-up card and IC incident organizer</h1>
+<div class="bar"><select id="pick" aria-label="Open a saved card"></select><button id="new">New card</button><button id="share">Share text</button><button id="print">Print or PDF</button></div></div></header>
+<main><div class="top"><label><input type="checkbox" id="only">Show initial size-up fields only</label><span id="saved" role="status"></span></div>
+<div id="form"></div>
+<div class="foot"><strong>Bold denotes initial size-up info</strong><button id="del">Delete this card</button></div></main>
+<script>{
+const $=i=>document.getElementById(i);
+// Card definition, in the order of the paper card. w = width out of 12, b = bold (initial size-up).
+// one = pick one, many = pick several. Edit labels and options here.
+const F=[
+{k:'fireName',l:'Fire name',w:8,b:1},{k:'fireNumber',l:'Fire number',w:4,b:1},
+{k:'ic',l:'Incident commander',w:12,b:1},
+{k:'resources',l:'Resources assigned',w:12,b:1,t:'area'},
+{k:'location',l:'Fire location',w:12,b:1,t:'area'},
+{gps:1},
+{k:'lat',l:'Latitude',w:4,b:1},{k:'lon',l:'Longitude',w:4,b:1},{k:'elev',l:'Elevation (ft)',w:4,b:1,m:'numeric'},
+{k:'twp',l:'Township',w:3,b:1,s:1},{k:'rng',l:'Range',w:3,b:1,s:1},{k:'sec',l:'Section',w:3,b:1,s:1},{k:'qtr',l:'1/4 section',w:3,b:1,s:1},
+{k:'aspect',l:'Aspect direction',w:4,b:1,compass:1},
+{k:'coldhot',l:'Cold or hot aspect',w:3,b:1,one:['Cold','Hot'],plain:1},
+{k:'slope',l:'Slope %',w:2,b:1,m:'numeric'},{k:'position',l:'Position on slope',w:3,b:1},
+{hr:1},
+{k:'jurisdiction',l:'Jurisdiction',w:6,b:1},{k:'cause',l:'Cause',w:6,b:1},
+{k:'repSize',l:'Reported size',w:4},{k:'repBy',l:'Reported by',w:8},
+{k:'date',l:'Date',w:4,t:'date'},{k:'dispatch',l:'Dispatch time',w:4,t:'time'},
+{k:'values',l:'Values at risk',w:12,b:1,t:'area'},
+{hr:1},
+{k:'character',l:'Character of fire',w:12,b:1,many:['Smoldering','Creeping','Moderate surface ROS','Running surface','Torching/spotting occurring','Group torching/short crown runs','Extensive crown fire']},
+{k:'estSize',l:'Estimated size',w:12,b:1},
+{k:'spread',l:'Spread potential',w:12,b:1,one:['None','Low (0-5 acres)','Moderate (6-25 acres)','High (25-100 acres)','Very high (100-1000 acres)','Extreme (1000+ acres)']},
+{k:'addl',l:'Additional resources',w:12,b:1,many:['Firefighters/crews','Engine','SEATs','Helicopters','Air tankers','Ops leadership','Law enforcement','Fire investigator','EMTs']},
+{k:'wind',l:'Wind direction and speed',w:6,b:1},{k:'flame',l:'Flame lengths',w:6,b:1},
+{hr:1},
+{k:'loading',l:'Fuel loading',w:12,one:['Light','Moderate','Heavy']},
+{k:'fuel',l:'Fuel types',w:12,other:1,many:['Grass','Oakbrush','Mtn shrub','Sagebrush','Slash','Pinyon-juniper','Ponderosa pine','Douglas fir/mixed conifer','PP/oak brush','Lodgepole pine','Spruce/fir','Other']},
+{k:'adjFuel',l:'Adjacent fuels',w:12,one:['Light','Moderate','Heavy']},
+{k:'adjTopo',l:'Adjacent topography',w:12,many:['Poor access','Roaded','Steep','Moderate','Flat']},
+{k:'hazards',l:'Other hazards',w:12,other:1,many:['Snags','Structures','Other']},
+{k:'contain',l:'Estimated containment time',w:12}];
+const opts=f=>f.one||f.many,L=i=>String.fromCharCode(65+i);
+
+$('form').innerHTML=F.map(f=>{
+ if(f.hr)return'<hr>';
+ if(f.gps)return`<div id="gps"><button id="go">Coordinates</button><button id="trs">Find township/range from typed lat/long</button><button id="fmt"></button><button id="undo" hidden>Undo</button><p id="stat" role="status"></p><span class="hint">Hold the iPad flat and face downhill when you tap Coordinates, so the compass can fill in aspect.</span></div>`;
+ const c=`class="f${f.b?' b':''}${f.s?' s':''}" style="--w:${f.w}"`;
+ if(opts(f))return`<div ${c} role="group" aria-labelledby="l-${f.k}"><span class="lab" id="l-${f.k}">${f.l}${f.many?' <span class="hint">pick any</span>':''}</span><div class="opts">${opts(f).map((o,i)=>`<button type="button" data-k="${f.k}" data-i="${i}" aria-pressed="false">${f.plain?'':`<b>${L(i)})</b>`}${o}</button>`).join('')}</div>${f.other?`<input class="other" id="${f.k}Other" data-f="${f.k}Other" aria-label="${f.l}: describe other" placeholder="Describe other" hidden>`:''}</div>`;
+ const a=`id="${f.k}" data-f="${f.k}" autocomplete="off"`;
+ return`<div ${c}><label for="${f.k}">${f.l}</label>${f.t=='area'?`<textarea ${a} rows="1"></textarea>`:`<input ${a} type="${f.t||'text'}"${f.m?` inputmode="${f.m}"`:''}>`}${f.compass?'<button type="button" id="cmp" class="noprint" style="margin-top:8px">Set from compass</button>':''}</div>`}).join('');
+
+/* ---------- saved cards ---------- */
+const KEY='sizeup-cards',db={cards:[],cur:null,fmt:'ddm'};
+try{Object.assign(db,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
+let cur;
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{return false}};
+const save=()=>{cur.t=Date.now();$('saved').textContent=store()?'Saved on this iPad '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Not saving: storage is blocked here';list()};
+const list=()=>{$('pick').replaceChildren(...[...db.cards].sort((a,b)=>b.c-a.c).map(c=>new Option((c.d.fireName||'Unnamed fire')+', '+new Date(c.c).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}),c.id,false,c.id==cur.id)))};
+const grow=e=>{e.style.height='auto';e.style.height=e.scrollHeight+3+'px'};
+const show=()=>{
+ for(const e of document.querySelectorAll('[data-f]'))e.value=cur.d[e.dataset.f]??'';
+ for(const b of document.querySelectorAll('[data-k]'))b.setAttribute('aria-pressed',(cur.d[b.dataset.k]||[]).includes(+b.dataset.i));
+ for(const f of F)if(f.other)$(f.k+'Other').hidden=!(cur.d[f.k]||[]).includes(f.many.length-1);
+ document.querySelectorAll('textarea').forEach(grow)};
+const open=id=>{cur=db.cards.find(c=>c.id==id);db.cur=cur.id;run++;busy(false);undo=null;$('undo').hidden=true;say('');show();list();store()};
+const two=n=>String(n).padStart(2,'0');
+const make=()=>{const n=new Date();db.cards.push({id:n.getTime().toString(36)+Math.random().toString(36).slice(2,6),c:+n,t:+n,d:{date:`${n.getFullYear()}-${two(n.getMonth()+1)}-${two(n.getDate())}`}});open(db.cards.at(-1).id)};
+const set=(k,v)=>{cur.d[k]=v;$(k).value=v};
+
+$('form').addEventListener('input',e=>{const k=e.target.dataset.f;if(!k)return;cur.d[k]=e.target.value;if(e.target.matches('textarea'))grow(e.target);save()});
+$('form').addEventListener('change',e=>{const k=e.target.id;if(k!='lat'&&k!='lon')return;
+ const v=parse(e.target.value,k);if(v!=null)set(k,fmt(v,k));save();
+ say(e.target.value&&v==null?`I can't read that ${k=='lat'?'latitude':'longitude'}. Try 38 57.000 or 38.95.`:cur.d.twp?'Lat/long changed. Township/range below is from the old position until you look it up again.':'')});
+$('form').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;
+ const f=F.find(f=>f.k==b.dataset.k),i=+b.dataset.i,a=cur.d[f.k]||[];
+ cur.d[f.k]=a.includes(i)?a.filter(x=>x!=i):f.one?[i]:[...a,i].sort((x,y)=>x-y);show();save()});
+$('pick').onchange=e=>open(e.target.value);
+$('new').onclick=()=>{make();scrollTo(0,0);$('fireName').focus()};
+$('del').onclick=()=>{if(!confirm('Delete this card from this iPad? This cannot be undone.'))return;db.cards=db.cards.filter(c=>c!=cur);db.cards.length?open(db.cards.at(-1).id):make()};
+$('only').onchange=e=>$('form').classList.toggle('init',e.target.checked);
+$('print').onclick=()=>print();
+const text=()=>['PSICC INITIAL ATTACK SIZE-UP',...F.filter(f=>f.k).map(f=>{let v=cur.d[f.k];
+ if(opts(f))v=(v||[]).map(i=>(f.plain?'':L(i)+') ')+opts(f)[i]+(f.other&&i==f.many.length-1&&cur.d[f.k+'Other']?': '+cur.d[f.k+'Other']:'')).join(', ');
+ return v?`${f.l}: ${v}`:''}).filter(Boolean)].join('\n');
+$('share').onclick=async()=>{const t=text();
+ if(navigator.share){try{await navigator.share({title:cur.d.fireName||'Size-up card',text:t});return}catch(e){if(e.name=='AbortError')return}}
+ try{await navigator.clipboard.writeText(t);$('saved').textContent='Copied as text'}catch{$('saved').textContent='Sharing is blocked here'}};
+
+/* ---------- lat/long format ---------- */
+const parse=(s,k)=>{s=String(s||'').trim().toUpperCase();const n=s.match(/\d+(\.\d+)?/g);if(!n||n.length>3)return null;
+ const [d,m=0,c=0]=n.map(Number);if(m>=60||c>=60)return null;let v=d+m/60+c/3600;
+ if(v>(k=='lat'?90:180))return null;
+ return /^-|S|W/.test(s)||(k=='lon'&&!s.includes('E'))?-v:v}; // a bare longitude is taken as west
+const fmt=(v,k)=>{if(db.fmt=='dd')return v.toFixed(5);const t=Math.round(Math.abs(v)*60000);
+ return`${Math.floor(t/60000)}° ${(t%60000/1000).toFixed(3).padStart(6,'0')}' ${k=='lat'?(v<0?'S':'N'):(v<0?'W':'E')}`};
+const fl=()=>$('fmt').textContent=db.fmt=='dd'?'Format: decimal degrees':'Format: degrees, decimal minutes';
+$('fmt').onclick=()=>{const p=['lat','lon'].map(k=>[k,parse(cur.d[k],k)]);db.fmt=db.fmt=='dd'?'ddm':'dd';for(const[k,v]of p)if(v!=null)set(k,fmt(v,k));fl();save()};
+
+/* ---------- GPS, compass, survey lookup ---------- */
+let run=0,undo=null;
+const say=s=>$('stat').textContent=s,busy=b=>{$('go').disabled=$('trs').disabled=b;$('go').textContent=b?'Working…':'Coordinates'};
+const GEO=['lat','lon','elev','twp','rng','sec','qtr','aspect'];
+const remember=()=>{undo=Object.fromEntries(GEO.map(k=>[k,cur.d[k]||'']));undo.p=cur.d.pending};
+$('undo').onclick=()=>{run++;busy(false);for(const k of GEO)set(k,undo[k]);cur.d.pending=undo.p;$('undo').hidden=true;say('Put back the earlier values.');save()};
+
+// Must be called straight from a tap: iPadOS only shows the motion prompt then.
+const heading=async()=>{
+ const D=self.DeviceOrientationEvent;if(!D)return null;
+ if(D.requestPermission){try{if(await D.requestPermission()!='granted')return null}catch{return null}}
+ return new Promise(done=>{const r=[];const on=e=>{
+   let h=e.webkitCompassHeading;if(h==null&&e.absolute&&e.alpha!=null)h=360-e.alpha;
+   if(h==null||e.webkitCompassAccuracy<0)return;
+   r.push((h+(self.orientation??screen.orientation?.angle??0)+720)%360)};
+  const ev='ondeviceorientationabsolute'in self?'deviceorientationabsolute':'deviceorientation';
+  addEventListener(ev,on);
+  setTimeout(()=>{removeEventListener(ev,on);if(!r.length)return done(null);
+   let x=0,y=0;for(const h of r){x+=Math.cos(h*Math.PI/180);y+=Math.sin(h*Math.PI/180)}
+   done((Math.round(Math.atan2(y,x)*180/Math.PI)+360)%360)},1500)})};
+const asp=h=>['N','NE','E','SE','S','SW','W','NW'][Math.round(h/45)%8]+` (${h}° mag)`;
+$('cmp').onclick=async()=>{const me=cur;$('cmp').disabled=true;const h=await heading();$('cmp').disabled=false;if(me!=cur)return;
+ if(h==null)return say('No compass reading. Allow Motion & Orientation access, or type the aspect.');
+ remember();$('undo').hidden=false;set('aspect',asp(h));say('Aspect set from the compass.');save()};
+
+const locate=tick=>new Promise((ok,no)=>{
+ if(!navigator.geolocation)return no({code:2});
+ let best,id,tm;const end=e=>{clearTimeout(tm);navigator.geolocation.clearWatch(id);best?ok(best):no(e)};
+ id=navigator.geolocation.watchPosition(p=>{if(!best||p.coords.accuracy<best.accuracy)best=p.coords;tick(best);if(best.accuracy<=10)end()},e=>{if(e.code==1)end(e)},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+ tm=setTimeout(()=>end({code:3}),20000)});
+const get=async u=>{const c=new AbortController,t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw 0;const j=await r.json();if(j.error)throw 0;return j}finally{clearTimeout(t)}};
+const BLM='https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/';
+const ask=(layer,lat,lon,geo)=>get(BLM+layer+'/query?'+new URLSearchParams({geometry:lon.toFixed(6)+','+lat.toFixed(6),geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:layer==3?'PLSSID,FRSTDIVTYP,FRSTDIVNO,SECDIVLAB,QSEC':'PLSSID,FRSTDIVTYP,FRSTDIVNO',returnGeometry:geo,outSR:4326,f:'json'}));
+const FR={1:'¼',2:'½',3:'¾'};
+// PLSSID looks like CO060130S0710W0: state, meridian, township, fraction, direction, range, fraction, direction
+const township=id=>{const m=/^..\d\d(\d{3})(\d)([NS])(\d{3})(\d)([EW])/.exec(id||'');return m&&{twp:+m[1]+(FR[m[2]]||'')+m[3],rng:+m[4]+(FR[m[5]]||'')+m[6]}};
+const plss=async(lat,lon)=>{
+ const [a,b]=await Promise.allSettled([ask(3,lat,lon,false),ask(2,lat,lon,true)]);
+ if(a.status!='fulfilled'&&b.status!='fulfilled')throw 0;
+ const A=(a.value?.features||[]).map(f=>f.attributes),B=b.value?.features||[];
+ const s=B.find(f=>f.attributes.FRSTDIVTYP=='SN'),i=A.find(x=>x.FRSTDIVTYP=='SN'&&(!s||x.FRSTDIVNO==s.attributes.FRSTDIVNO)),any=i||s?.attributes||A[0]||B[0]?.attributes;
+ const t=township(any?.PLSSID);if(!t)return null;
+ const o={...t,sec:'',qtr:'',qq:'',est:false};if(!i&&!s)return o;
+ o.sec=String(+(i||s.attributes).FRSTDIVNO||(i||s.attributes).FRSTDIVNO);
+ const q=(i?.SECDIVLAB||i?.QSEC||'').trim();
+ if(/^([NS][EW]){1,2}$/.test(q)){o.qtr=q.slice(-2);if(q.length==4)o.qq=q.slice(0,2)}
+ else if(s?.geometry?.rings){ // lots and unsplit sections: use the middle of the section outline
+  const p=s.geometry.rings.flat(),X=p.map(v=>v[0]),Y=p.map(v=>v[1]);
+  o.qtr=(lat>=(Math.min(...Y)+Math.max(...Y))/2?'N':'S')+(lon>=(Math.min(...X)+Math.max(...X))/2?'E':'W');o.est=true}
+ return o};
+const ground=async(lat,lon)=>{const v=+(await get(`https://epqs.nationalmap.gov/v1/json?x=${lon.toFixed(6)}&y=${lat.toFixed(6)}&units=Feet&wkid=4326&includeDate=false`)).value;if(!(v>-1000&&v<30000))throw 0;return Math.round(v)};
+
+// Fills elevation and township/range for a position; gps = the GPS reading, if there was one.
+const lookup=async(lat,lon,gps,me,my)=>{
+ for(const k of['twp','rng','sec','qtr'])set(k,'');
+ if(!gps)set('elev','');cur.d.pending=true;save();
+ const [e,p]=await Promise.allSettled([ground(lat,lon),plss(lat,lon)]);
+ if(my!=run||me!=cur)return null;
+ const out=[];
+ if(e.status=='fulfilled'){set('elev',String(e.value));out.push('Elevation from USGS terrain data.')}
+ else out.push(cur.d.elev?'Elevation from GPS.':'No elevation available; type it in.');
+ if(p.status!='fulfilled')out.push('No connection to BLM survey data. Township/range will fill in when service returns while this card is open, or tap Find township/range.');
+ else{cur.d.pending=false;const t=p.value;
+  if(!t)out.push('BLM has no township/range at this spot.');
+  else{for(const k of['twp','rng','sec','qtr'])set(k,t[k]);
+   out.push(!t.sec?'No numbered section here (land grant or unsurveyed).':`Township/range from BLM${t.qq?`; more exactly the ${t.qq} of the ${t.qtr}`:''}.${t.est?' The 1/4 section is estimated from the section outline.':''}`)}}
+ save();return out};
+
+$('go').onclick=async()=>{
+ const me=cur,my=++run,ok=()=>my==run&&me==cur;remember();busy(true);say('Getting GPS…');
+ const hp=heading();let g;
+ try{g=await locate(c=>ok()&&say(`GPS accurate to ${Math.round(c.accuracy*3.281)} ft, improving…`))}
+ catch(e){if(ok()){busy(false);say(e.code==1?'Location is blocked. In Settings, allow Location for Safari Websites with Precise Location on, then reload.':'No GPS fix. Move to open sky and try again, or type the lat/long.')}return}
+ const h=await hp;if(!ok())return;
+ set('lat',fmt(g.latitude,'lat'));set('lon',fmt(g.longitude,'lon'));set('elev',g.altitude==null?'':String(Math.round(g.altitude*3.28084)));
+ const had=!!cur.d.aspect;if(h!=null&&!had)set('aspect',asp(h));
+ $('undo').hidden=false;const ft=Math.round(g.accuracy*3.281);
+ const head=`Position accurate to about ${ft} ft.`+(g.accuracy>50?' That is a rough fix: check the section and 1/4 section, or try again under open sky.':'');
+ say(head+'\nLooking up elevation and township/range…');
+ const out=await lookup(g.latitude,g.longitude,true,me,my);if(!out)return;busy(false);
+ say([head,...out,h==null?'No compass reading; type the aspect.':had?'Aspect kept as you had it.':'Aspect is the way the iPad was facing.'].join('\n'))};
+
+const typed=async auto=>{const lat=parse(cur.d.lat,'lat'),lon=parse(cur.d.lon,'lon');
+ if(lat==null||lon==null)return auto||say('Enter a latitude and longitude first.');
+ const me=cur,my=++run;if(!auto){remember();$('undo').hidden=false}busy(true);say('Looking up elevation and township/range…');
+ const out=await lookup(lat,lon,auto&&!!cur.d.elev,me,my);if(out){busy(false);say(out.join('\n'))}};
+$('trs').onclick=()=>typed(false);
+addEventListener('online',()=>{if(cur.d.pending&&!$('go').disabled)typed(true)});
+
+fl();db.cards.length?open((db.cards.find(c=>c.id==db.cur)||db.cards.at(-1)).id):make();
+try{navigator.storage?.persist?.()?.catch?.(()=>{})}catch{}
+if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}</script></body></html>

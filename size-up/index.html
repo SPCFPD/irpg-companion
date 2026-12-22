@@ -72,17 +72,17 @@ const F=[
 {k:'date',l:'Date',w:4,t:'date'},{k:'dispatch',l:'Dispatch time',w:4,t:'time'},
 {k:'values',h:'What the fire could damage if it keeps spreading: homes and other structures, power lines, communication sites, water supplies, timber, rangeland, cultural or wildlife habitat, and so on. Include how far away they are and which direction.',l:'Values at risk',w:12,b:1,t:'area'},
 {hr:1},
-{k:'character',l:'Character of fire',w:12,b:1,many:['Smoldering','Creeping','Moderate surface ROS','Running surface','Torching/spotting occurring','Group torching/short crown runs','Extensive crown fire']},
+{k:'character',h:'Pick every behavior you see, from least to most active.\n\nSmoldering: burning without flame, barely spreading.\nCreeping: low flame, spreading slowly.\nTorching: the foliage of a single tree or small group burns from the bottom up, then drops back to a surface fire.\nCrown fire: advances from treetop to treetop, more or less independent of the surface fire.\n\nSource: NWCG Glossary of Wildland Fire (PMS 205).',l:'Character of fire',w:12,b:1,many:['Smoldering','Creeping','Moderate surface ROS','Running surface','Torching/spotting occurring','Group torching/short crown runs','Extensive crown fire']},
 {k:'estSize',h:'Best estimate of the fire acreage when you size it up. Note whether it is from the ground or from the air.',l:'Estimated size',w:12,b:1},
-{k:'spread',l:'Spread potential',w:12,b:1,one:['None','Low (0-5 acres)','Moderate (6-25 acres)','High (25-100 acres)','Very high (100-1000 acres)','Extreme (1000+ acres)']},
-{k:'addl',l:'Additional resources',w:12,b:1,many:['Firefighters/crews','Engine','SEATs','Helicopters','Air tankers','Ops leadership','Law enforcement','Fire investigator','EMTs']},
+{k:'spread',h:'How large the fire could get if it is not stopped, given the fuels, weather and terrain you see now. Pick the one acreage range that fits best. The ranges are a judgment call, not a measurement.',l:'Spread potential',w:12,b:1,one:['None','Low (0-5 acres)','Moderate (6-25 acres)','High (25-100 acres)','Very high (100-1000 acres)','Extreme (1000+ acres)']},
+{k:'addl',h:'What you need sent in addition to what is already on the fire. Pick any that apply. List what is already on scene in Resources assigned. SEATs are single engine air tankers.',l:'Additional resources',w:12,b:1,many:['Firefighters/crews','Engine','SEATs','Helicopters','Air tankers','Ops leadership','Law enforcement','Fire investigator','EMTs']},
 {k:'wind',h:'Give the direction the wind is blowing FROM, and the speed in mph. For example, SW 10 G 20 means from the southwest at 10 mph, gusting to 20.',l:'Wind direction and speed',w:6,b:1},{k:'flame',h:'Distance from the base of the flame to its tip, in feet.\n\nUnder 4 ft: hand crews can usually hold the line.\n4 to 8 ft: too intense for hand line; use equipment.\n8 to 11 ft: control problems; torching and spotting likely.\nOver 11 ft: crowning, spotting and major runs likely; direct attack at the head is not effective.',l:'Flame lengths',w:6,b:1},
 {hr:1},
-{k:'loading',l:'Fuel loading',w:12,one:['Light','Moderate','Heavy']},
-{k:'fuel',l:'Fuel types',w:12,other:1,many:['Grass','Oakbrush','Mtn shrub','Sagebrush','Slash','Pinyon-juniper','Ponderosa pine','Douglas fir/mixed conifer','PP/oak brush','Lodgepole pine','Spruce/fir','Other']},
-{k:'adjFuel',l:'Adjacent fuels',w:12,one:['Light','Moderate','Heavy']},
-{k:'adjTopo',l:'Adjacent topography',w:12,many:['Poor access','Roaded','Steep','Moderate','Flat']},
-{k:'hazards',l:'Other hazards',w:12,other:1,many:['Snags','Structures','Other']},
+{k:'loading',h:'How much fuel is available to burn in the fire area.\n\nLight: mostly fine surface fuels such as grass, needles and leaf litter.\nHeavy: includes brush over 6 ft tall, heavy timber and slash.\nModerate: in between.\n\nThis is a quick field call. NWCG fuel models (PMS 437) give exact loads.',l:'Fuel loading',w:12,one:['Light','Moderate','Heavy']},
+{k:'fuel',h:'Pick every fuel type the fire is in or about to enter. NWCG groups fuels into six major types: grass, grass-shrub, shrub, timber with understory, timber litter, and slash-blowdown. Fine fuels like grass dry out and burn quickly. Heavier fuels burn longer and hotter. Use Other and describe it if none fits.',l:'Fuel types',w:12,other:1,many:['Grass','Oakbrush','Mtn shrub','Sagebrush','Slash','Pinyon-juniper','Ponderosa pine','Douglas fir/mixed conifer','PP/oak brush','Lodgepole pine','Spruce/fir','Other']},
+{k:'adjFuel',h:'Fuel loading in the area next to the fire, in the direction it is most likely to spread. Same scale as Fuel loading: light, moderate or heavy.',l:'Adjacent fuels',w:12,one:['Light','Moderate','Heavy']},
+{k:'adjTopo',h:'The terrain next to the fire, in the direction it is most likely to spread. Pick any that apply.\n\nPoor access: hard for engines or crews to reach.\nRoaded: roads or trails give access.\nSteep: speeds upslope spread, and rocks and logs can roll downhill.\nModerate or Flat: little slope effect on spread.',l:'Adjacent topography',w:12,many:['Poor access','Roaded','Steep','Moderate','Flat']},
+{k:'hazards',h:'Anything that could hurt firefighters or complicate the attack.\n\nSnag: a standing dead tree, or part of one, that has lost at least its leaves and smaller branches. Called a stub if under 20 ft tall. Snags and fire-weakened trees can fall without warning, and loose limbs lodged overhead (widow-makers) can drop on anyone below.\nStructures: buildings in or near the fire.\nOther: describe it, for example power lines, rolling rocks or logs, or lightning.\n\nSources: NWCG Glossary (PMS 205), NWCG S-130.',l:'Other hazards',w:12,other:1,many:['Snags','Structures','Other']},
 {k:'contain',l:'Estimated containment time',w:12}];
 const ib=f=>f.h?`<button type="button" class="i noprint" data-h="${f.k}" aria-expanded="false" aria-controls="h-${f.k}" aria-label="Help: ${f.l}">i</button>`:'',tp=f=>f.h?`<div class="tip noprint" id="h-${f.k}" role="note" hidden>${f.h}</div>`:'';
 const opts=f=>f.one||f.many,L=i=>String.fromCharCode(65+i);
@@ -120,10 +120,10 @@ $('form').addEventListener('change',e=>{const k=e.target.id;if(k!='lat'&&k!='lon
 $('form').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;
  const f=F.find(f=>f.k==b.dataset.k),i=+b.dataset.i,a=cur.d[f.k]||[];
  cur.d[f.k]=a.includes(i)?a.filter(x=>x!=i):f.one?[i]:[...a,i].sort((x,y)=>x-y);show();save()});
-// Help popups: tap the i to open one note under the title; tap anywhere else or press Escape to close.
+// Help popups: tap the i to open one note under the title; tap anywhere else, including the note itself, or press Escape to close.
 const closeTips=()=>document.querySelectorAll('.i[aria-expanded=true]').forEach(b=>{b.setAttribute('aria-expanded','false');$('h-'+b.dataset.h).hidden=true});
 document.addEventListener('click',e=>{const b=e.target.closest('.i');
- if(!b){if(!e.target.closest('.tip'))closeTips();return}
+ if(!b){closeTips();return}
  const open=b.getAttribute('aria-expanded')=='true';closeTips();if(open)return;
  const t=$('h-'+b.dataset.h),f=b.closest('.f');b.setAttribute('aria-expanded','true');t.hidden=false;
  t.style.left='0';t.style.top=(f.querySelector('label,.lab').offsetHeight+4)+'px';

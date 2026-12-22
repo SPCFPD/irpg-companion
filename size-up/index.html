@@ -191,13 +191,18 @@ const plss=async(lat,lon)=>{
   const p=s.geometry.rings.flat(),X=p.map(v=>v[0]),Y=p.map(v=>v[1]);
   o.qtr=(lat>=(Math.min(...Y)+Math.max(...Y))/2?'N':'S')+(lon>=(Math.min(...X)+Math.max(...X))/2?'E':'W');o.est=true}
  return o};
-const ground=async(lat,lon)=>{const v=+(await get(`https://epqs.nationalmap.gov/v1/json?x=${lon.toFixed(6)}&y=${lat.toFixed(6)}&units=Feet&wkid=4326&includeDate=false`)).value;if(!(v>-1000&&v<30000))throw 0;return Math.round(v)};
+// Two USGS services give the same number; use whichever answers first, since either can be slow.
+const ground=(lat,lon)=>{const ft=v=>{if(!(v>-1000&&v<30000))throw 0;return Math.round(v)},x=lon.toFixed(6),y=lat.toFixed(6);
+ return Promise.any([
+  get('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/identify?'+new URLSearchParams({geometry:JSON.stringify({x:+x,y:+y,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPoint',returnGeometry:false,returnCatalogItems:false,f:'json'})).then(j=>ft(parseFloat(j.value)*3.28084)),
+  get(`https://epqs.nationalmap.gov/v1/json?x=${x}&y=${y}&units=Feet&wkid=4326&includeDate=false`).then(j=>ft(parseFloat(j.value)))])};
 
 // Fills elevation and township/range for a position; gps = the GPS reading, if there was one.
 const lookup=async(lat,lon,gps,me,my)=>{
  for(const k of['twp','rng','sec','qtr'])set(k,'');
  if(!gps)set('elev','');cur.d.pending=true;save();
- const [e,p]=await Promise.allSettled([ground(lat,lon),plss(lat,lon)]);
+ const now=fn=>v=>{if(my==run&&me==cur&&v!=null)fn(v);return v}; // show each answer as it arrives
+ const [e,p]=await Promise.allSettled([ground(lat,lon).then(now(v=>set('elev',String(v)))),plss(lat,lon).then(now(t=>{for(const k of['twp','rng','sec','qtr'])set(k,t[k])}))]);
  if(my!=run||me!=cur)return null;
  const out=[];
  if(e.status=='fulfilled'){set('elev',String(e.value));out.push('Elevation from USGS terrain data.')}

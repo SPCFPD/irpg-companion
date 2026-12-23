@@ -65,7 +65,7 @@ const F=[
 {k:'twp',h:'Township: a 6-mile-square block, numbered north or south of the baseline (for example 12N).',l:'Township',w:3,b:1,s:1},{k:'rng',h:'Range: a column of townships, numbered east or west of the principal meridian (for example 68W).',l:'Range',w:3,b:1,s:1},{k:'sec',h:'Section: one square mile (640 acres). Each township has 36 sections, numbered 1 to 36, starting in the northeast corner and snaking back and forth.',l:'Section',w:3,b:1,s:1},{k:'qtr',h:'Quarter section: 160 acres, named by corner (NE, NW, SE, SW). A second pair, such as NE of the NW, narrows it to 40 acres.',l:'1/4 section',w:3,b:1,s:1},
 {k:'aspect',h:'The compass direction the slope faces, which is the direction water would run downhill. A fire on a south aspect is on a slope facing south. The compass reading is magnetic (shown as mag).',l:'Aspect direction',w:4,b:1,compass:1},
 {k:'coldhot',h:'Rule of thumb: south and southwest aspects get the most sun and are hot (drier, warmer fuels). North and northeast aspects are cold (shadier, moister fuels). East and west aspects fall between.',l:'Cold or hot aspect',w:3,b:1,one:['Cold','Hot'],plain:1},
-{k:'slope',h:'Rise divided by run, times 100. 100% is a 45 degree slope. Fire generally spreads faster going upslope, so the steeper the slope, the faster the potential spread.',l:'Slope %',w:2,b:1,m:'numeric'},{k:'position',h:'Where the fire sits on the slope, for example ridge top, upper third, mid-slope, lower third, or bottom or drainage. Fires burning in the lower third have more slope to run.',l:'Position on slope',w:3,b:1},
+{k:'slope',h:'Rise divided by run, times 100. 100% is a 45 degree slope. Fire generally spreads faster going upslope, so the steeper the slope, the faster the potential spread.',l:'Slope %',w:2,b:1,m:'numeric'},{k:'position',h:'Where the fire sits on the slope. Pick one. Fires lower on the slope have more slope above them to run.',l:'Position on slope',w:12,b:1,one:['Ridge top','Upper third','Mid-slope','Lower third','Bottom or drainage']},
 {hr:1},
 {k:'jurisdiction',l:'Jurisdiction',w:6,b:1},{k:'cause',l:'Cause',w:6,b:1},
 {k:'repSize',l:'Reported size',w:4},{k:'repBy',l:'Reported by',w:8},
@@ -99,6 +99,10 @@ $('form').innerHTML=F.map(f=>{
 const KEY='sizeup-cards',db={cards:[],cur:null,fmt:'ddm'};
 try{Object.assign(db,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
 let cur;
+// Older cards typed the slope position as text. Turn it into a pick, or keep the words in Fire location if no option fits.
+for(const c of db.cards)if(typeof c.d.position=='string'){const t=c.d.position.trim().toLowerCase(),
+ i=/ridge|top/.test(t)?0:/upper/.test(t)?1:/mid/.test(t)?2:/lower/.test(t)?3:/bottom|drain|valley/.test(t)?4:-1;
+ if(i>=0)c.d.position=[i];else{if(t)c.d.location=(c.d.location?c.d.location+'\n':'')+'Position on slope: '+c.d.position.trim();delete c.d.position}}
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{return false}};
 const save=()=>{cur.t=Date.now();$('saved').textContent=store()?'Saved on this iPad '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Not saving: storage is blocked here';list()};
 const list=()=>{$('pick').replaceChildren(...[...db.cards].sort((a,b)=>b.c-a.c).map(c=>new Option((c.d.fireName||'Unnamed fire')+', '+new Date(c.c).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}),c.id,false,c.id==cur.id)))};

@@ -17,7 +17,7 @@ header{background:var(--green);color:#fff;padding:calc(14px + env(safe-area-inse
 header>div,main{max-width:1080px;margin:auto}
 h1{font-size:23px;line-height:1.15;margin:0 0 10px}
 .bar{display:flex;flex-wrap:wrap;gap:8px}
-.bar select{flex:1 1 220px;min-height:46px;border-radius:8px;border:1.5px solid #ffffff80;background:var(--green);color:#fff;padding:0 10px}
+.bar select{flex:1 1 140px;min-height:46px;border-radius:8px;border:1.5px solid #ffffff80;background:var(--green);color:#fff;padding:0 10px}
 .bar button{background:transparent;color:#fff;border-color:#ffffff80}
 main{padding:18px max(20px,env(safe-area-inset-right)) 60px max(20px,env(safe-area-inset-left))}
 .top{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;color:var(--soft);font-size:15px;margin-bottom:12px}
@@ -47,7 +47,7 @@ hr{grid-column:1/-1;width:100%;border:0;border-top:2px solid var(--ink);margin:4
 @media print{@page{margin:8mm}:root{color-scheme:light}body{font-size:8.5pt;line-height:1.2}header{position:static;background:none;color:#000;padding:0}h1{font-size:14pt;text-align:center;margin:0 0 6px}.bar,.top,#gps,.foot button,.noprint,.hint{display:none!important}main{padding:0;max-width:none}#form{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px 9px}.f{grid-column:span var(--w)!important}.f>label,.lab{margin:0}.f input,.f textarea{min-height:0;padding:1px 2px;border:0;border-bottom:1px solid #000;border-radius:0;background:none;font-size:9.5pt;line-height:1.2}.f textarea{height:auto!important;field-sizing:content}.opts{gap:3px 5px}.opts button{min-height:0;padding:1px 6px;border:1px solid #bbb;border-radius:4px;background:none}.opts button[aria-pressed=true]{border:2px solid #000;font-weight:800;box-shadow:none;background:none}.opts button[aria-pressed=true]::before{content:"✓ "}.foot{margin-top:8px}hr{margin:0}}
 </style></head><body>
 <header><div><h1>PSICC initial attack size-up card and IC incident organizer</h1>
-<div class="bar"><select id="pick" aria-label="Open a saved card"></select><button id="new">New card</button><button id="share">Share text</button><button id="print">Print or PDF</button></div></div></header>
+<div class="bar"><select id="pick" aria-label="Open a saved card"></select><button id="new">New card</button><button id="pdf">Export PDF</button><button id="pic">Export picture</button><button id="share">Share text</button><button id="print">Print</button></div></div></header>
 <main><div class="top"><label><input type="checkbox" id="only">Show initial size-up fields only</label><span id="saved" role="status"></span></div>
 <div id="form"></div>
 <div class="foot"><strong>Bold denotes initial size-up info</strong><button id="del">Delete this card</button></div></main>
@@ -142,6 +142,77 @@ const text=()=>['PSICC INITIAL ATTACK SIZE-UP',...F.filter(f=>f.k).map(f=>{let v
 $('share').onclick=async()=>{const t=text();
  if(navigator.share){try{await navigator.share({title:cur.d.fireName||'Size-up card',text:t});return}catch(e){if(e.name=='AbortError')return}}
  try{await navigator.clipboard.writeText(t);$('saved').textContent='Copied as text'}catch{$('saved').textContent='Sharing is blocked here'}};
+
+/* ---------- export the card as a PDF or picture ---------- */
+// Draws the card on a white page the way it looks on screen. No library, so it also works with no signal.
+const PW=612,PH=792,MG=30,DPI=200/72; // letter page in points, drawn at 200 dpi
+const shown=f=>{const v=String(cur.d[f.k]??'').trim();let m;
+ if(f.t=='date'&&(m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v)))return`${+m[2]}/${+m[3]}/${m[1]}`;
+ return v};
+// Returns one canvas per page; tall = a single page as long as it needs to be.
+const draw=tall=>{
+ const FT='-apple-system,system-ui,"Segoe UI",Roboto,sans-serif',m=document.createElement('canvas').getContext('2d');
+ const wrap=(t,font,w)=>{m.font=font;const out=[];
+  for(const para of t.split('\n')){let line='';
+   for(let word of para.split(/\s+/)){
+    while(m.measureText(word).width>w){let n=word.length-1;while(n>1&&m.measureText(word.slice(0,n)).width>w)n--;if(line){out.push(line);line=''}out.push(word.slice(0,n));word=word.slice(n)}
+    const next=line?line+' '+word:word;if(m.measureText(next).width>w){out.push(line);line=word}else line=next}
+   out.push(line)}
+  return out};
+ const G=9,VF=`500 11px ${FT}`,HEAD=38,FOOT=16,room=PH-HEAD-FOOT-16;let k=1,W,rows,row,used,body;
+ const lay=()=>{W=(PW-2*MG)/k;rows=[];row=[];used=0;
+ const end=()=>{if(row.length)rows.push({c:row,h:Math.max(...row.map(c=>c.h))+4});row=[];used=0};
+ for(const f of F){
+  if(f.gps)continue;
+  if(f.hr){end();rows.push({hr:1,h:7});continue}
+  if(used+f.w>12)end();
+  const u=(W+G)/12,c={f,x:used*u,w:f.w*u-G};used+=f.w;
+  if(opts(f)){const on=cur.d[f.k]||[];let x=0,y=12;
+   c.chips=opts(f).map((o,i)=>{const sel=on.includes(i),t=(f.plain?'':L(i)+') ')+o,font=`${sel?700:400} 9px ${FT}`;m.font=font;
+    const w=m.measureText(t).width+12;if(x&&x+w>c.w){x=0;y+=17}const b={t,x,y,w,sel,font};x+=w+4;return b});
+   c.h=y+15;const o=f.other&&on.includes(f.many.length-1)&&String(cur.d[f.k+'Other']||'').trim();
+   if(o){c.y=c.h+3;c.lines=wrap(o,VF,c.w-10);c.h=c.y+c.lines.length*13+5}}
+  else{c.y=11;c.lines=wrap(shown(f),VF,c.w-10);c.h=c.y+c.lines.length*13+5}
+  row.push(c)}
+ end();body=rows.reduce((a,r)=>a+r.h,0)};
+ lay();if(!tall)while(body*k>room&&k>.8){k-=.02;lay()} // shrink a little to fit one page before starting another
+ const pages=[[]];let y=0;for(const r of rows){if(!tall&&y+r.h*k>room&&y){pages.push([]);y=0}pages.at(-1).push(r);y+=r.h*k}
+ const name=shown({k:'fireName'})||'Unnamed fire',when=new Date().toLocaleString([],{dateStyle:'short',timeStyle:'short'}),band=getComputedStyle(document.querySelector('header')).backgroundColor;
+ return pages.map((rs,n)=>{
+  const H=tall?Math.ceil(HEAD+10+body+FOOT+6):PH,cv=document.createElement('canvas');cv.width=Math.round(PW*DPI);cv.height=Math.round(H*DPI);
+  const g=cv.getContext('2d');g.scale(DPI,DPI);g.textBaseline='alphabetic';
+  g.fillStyle='#fff';g.fillRect(0,0,PW,H);g.fillStyle=band;g.fillRect(0,0,PW,HEAD);
+  g.fillStyle='#fff';g.font=`700 14px ${FT}`;g.fillText('PSICC initial attack size-up card and IC incident organizer',MG,24,PW-2*MG);
+  const box=(x,y,w,h,fill,line,lw)=>{g.beginPath();g.roundRect?g.roundRect(x,y,w,h,3.5):g.rect(x,y,w,h);g.fillStyle=fill;g.fill();g.strokeStyle=line;g.lineWidth=lw;g.stroke()};
+  g.save();g.translate(MG,HEAD+10);g.scale(k,k);let y=0;
+  for(const r of rs){
+   if(r.hr){g.fillStyle='#111';g.fillRect(0,y+1,W,1.2)}
+   else for(const c of r.c){
+    g.fillStyle='#111';g.font=`${c.f.b?700:400} 8.5px ${FT}`;g.fillText(c.f.l,c.x,y+8,c.w);
+    for(const b of c.chips||[]){box(c.x+b.x,y+b.y,b.w,15,b.sel?'#ffd21f':'#fff',b.sel?'#111':'#a3a9a3',b.sel?1.6:.7);g.fillStyle='#111';g.font=b.font;g.fillText(b.t,c.x+b.x+6,y+b.y+10.8)}
+    if(c.lines){box(c.x,y+c.y,c.w,c.lines.length*13+4,'#f3f5ef','#8b948b',.7);g.fillStyle='#111';g.font=VF;c.lines.forEach((t,i)=>g.fillText(t,c.x+5,y+c.y+12+i*13))}}
+   y+=r.h}
+  g.restore();
+  g.fillStyle='#111';g.font=`700 8px ${FT}`;g.fillText('Bold denotes initial size-up info',MG,H-10);
+  g.font=`400 8px ${FT}`;g.textAlign='right';g.fillText(`${name.slice(0,60)}, exported ${when}${pages.length>1?`, page ${n+1} of ${pages.length}`:''}`,PW-MG,H-10);
+  return cv})};
+const bytes=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
+// A minimal PDF: one JPEG filling each letter page.
+const pdf=cs=>{const parts=[],at=[];let len=0;const put=x=>{const b=typeof x=='string'?new TextEncoder().encode(x):x;parts.push(b);len+=b.length},obj=(i,...x)=>{at[i]=len;put(i+' 0 obj\n');x.forEach(put);put('\nendobj\n')};
+ put('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,`<</Type/Pages/Count ${cs.length}/Kids[${cs.map((_,i)=>3+i*3+' 0 R').join(' ')}]>>`);
+ cs.forEach((c,i)=>{const n=3+i*3,j=bytes(c.toDataURL('image/jpeg',.92)),d=`q ${PW} 0 0 ${PH} 0 0 cm /I Do Q`;
+  obj(n,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PW} ${PH}]/Resources<</XObject<</I ${n+1} 0 R>>>>/Contents ${n+2} 0 R>>`);
+  obj(n+1,`<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>\nstream\n`,j,'\nendstream');
+  obj(n+2,`<</Length ${d.length}>>\nstream\n${d}\nendstream`)});
+ const x=len,N=at.length;put(`xref\n0 ${N}\n0000000000 65535 f \n${at.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${N}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
+ return new Blob(parts,{type:'application/pdf'})};
+const send=async(blob,ext)=>{const name=((cur.d.fireName||'').replace(/[^\p{L}\p{N} _-]+/gu,' ').replace(/ +/g,' ').trim().slice(0,60)||'Size-up card')+' '+(cur.d.date||'').replace(/[^\d-]/g,'')+'.'+ext,file=new File([blob],name.replace(' .','.'),{type:blob.type});
+ // iPad and phone: the share sheet (Save to Files, Mail, Messages, AirDrop). Computer: a download.
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name=='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);$('saved').textContent='Exported '+file.name};
+const out=(make,ext)=>async()=>{try{await send(make(),ext)}catch{$('saved').textContent='Export failed. Use Print instead.'}};
+$('pdf').onclick=out(()=>pdf(draw(false)),'pdf');
+$('pic').onclick=out(()=>new Blob([bytes(draw(true)[0].toDataURL('image/png'))],{type:'image/png'}),'png');
 
 /* ---------- lat/long format ---------- */
 const parse=(s,k)=>{s=String(s||'').trim().toUpperCase();const n=s.match(/\d+(\.\d+)?/g);if(!n||n.length>3)return null;

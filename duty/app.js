@@ -116,8 +116,8 @@ function draw() {
 
 /* ---- texts: written here, sent from the person's own Messages app (or by the server, when that's set up) */
 const smsLink = (p, body) => `sms:${p.phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(body)}`;
-const smsBtn = (p, body, words) => window.DUTY_API ? `<button type="button" data-do="showtext" data-id="${p.id}" data-body="${esc(body)}">${esc(words)}</button>`
-  : p.phone ? `<a class="btn" href="${esc(smsLink(p, body))}">${esc(words)}</a>` : `<span class="soft small">No phone number for ${esc(p.name)}</span>`;
+const smsBtn = (p, body, words, icon = '') => window.DUTY_API ? `<button type="button" data-do="showtext" data-id="${p.id}" data-body="${esc(body)}">${icon}${esc(words)}</button>`
+  : p.phone ? `<a class="btn" href="${esc(smsLink(p, body))}">${icon}${esc(words)}</a>` : `<span class="soft small">No phone number for ${esc(p.name)}</span>`;
 function afterTexts(r, done) {
   if (!r?.texts?.length) return;
   if (r.auto) return toast(`${done} Texting ${list(r.texts.map(t => person(t.member).name.split(' ')[0]))}.`);
@@ -129,6 +129,10 @@ function decide(t, ok = true) {
   open(ok ? 'Approve this change?' : 'Reject this change?', `<p><b>${esc(person(t.taker).name)}</b> would cover <b>${esc(person(t.member).name)}</b>.</p><p>${swapText(t)}</p>${t.note ? `<p class="soft">${esc(t.note)}</p>` : ''}<p class="soft" style="margin:10px 0 16px">Both of them get a text with your answer.</p><p class="err" role="alert"></p>
     <div class="row"><button${ok ? ' class="main"' : ''} data-do="decide" data-id="${t.id}" data-ok="1">Approve</button><button${ok ? '' : ' class="main"'} data-do="decide" data-id="${t.id}">Reject</button><button class="link" data-do="close">Not now</button></div>`);
 }
+// A chief's white helmet from the side: ridged dome, red front shield, long rear brim.
+const HELMET = `<svg class="helmet" viewBox="0 0 52 38" width="40" height="29" aria-hidden="true" stroke="#23260a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M12 26C12 12 19 5 28 5s15 8 15 21z" fill="#fff"/><path d="M19 9C23 1 34 1 38 10" fill="none" stroke-width="3"/><path d="M25 6c-3 5-4 12-4 19M33 6c2 5 3 12 3 19" fill="none" stroke-width="1.5"/>
+  <path d="M3 27c8-3 30-3 40-1 4 1 7 4 7 8-8-3-34-4-44-3-3 0-5-3-3-4z" fill="#fff"/><path d="M8 25 7 11c2-1 4-2 6-4 2 2 4 3 6 4l-2 14z" fill="#c4161f"/></svg>`;
 const CHIEF_WORDS = 'Chief, I have a question….';
 
 /* ---- on duty */
@@ -152,7 +156,7 @@ function dutyView() {
   const ahead = S.near.filter(d => d >= S.today).slice(0, 8);
   const mayTake = d => iWork() && d > S.today && S.cfg.self_serve && isPosted(d);
 
-  return `<div class="board"><div class="in"><p class="when">${longDay(S.today)}, ${t12(S.now.slice(11))}</p><h1>On duty now</h1>${chief && S.chief !== S.me.id ? `<div class="chief">${smsBtn(chief, CHIEF_WORDS + ' ', 'Chief?')}</div>` : ''}
+  return `<div class="board"><div class="in"><p class="when">${longDay(S.today)}, ${t12(S.now.slice(11))}</p><h1>On duty now</h1>${chief && S.chief !== S.me.id ? `<div class="chief">${smsBtn(chief, CHIEF_WORDS + ' ', 'Chief?', HELMET)}</div>` : ''}
     ${stale && S.today > S.lastDay ? '<p class="none">This saved copy is too old to say. Connect to see who is on.</p>' : on.length ? `<div class="crews">${byShift(on).map(r => crewCard(shiftOf(r[0].shift), r, at(r[0].date))).join('')}</div>` : `<p class="none">No one is scheduled right now.</p>`}
     ${next.length && !on.length ? `<p class="when" style="margin-top:10px">Next: ${next[0].date === S.today ? 'today' : shortDay(next[0].date)} at ${t12(next[0].start)}, ${esc(label(shiftOf(next[0].shift)))}: ${esc(list(next.map(r => person(r.member).name)))}</p>` : ''}
   </div></div>

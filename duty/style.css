@@ -143,7 +143,7 @@ dialog::backdrop{background:#1a0a08a8}dialog h2{margin-bottom:14px}
 .offered{border-top:1.5px solid var(--line);padding-top:12px}
 .mark .day.part{background:linear-gradient(135deg,var(--lime) 50%,var(--bg) 50%);color:var(--ink)}.mark .day.part span{background:var(--lime);color:var(--limeink);padding-inline:4px}.mark .day.part>b{background:var(--lime);color:var(--limeink);padding-inline:4px;border-radius:3px}.mark .day.part .cnt{background:none;color:var(--ink)}
 .key+p{margin-top:4px}
-.board{overflow:clip}.board .in{position:relative}.chief{position:absolute;right:16px;top:0}.chief>*{background:var(--lime);color:var(--limeink);border:0;font-size:18px;padding-inline:20px}.board h1{padding-right:110px}
+.board{overflow:clip}.board .in{position:relative}.chief{position:absolute;right:16px;top:0}.chief>*{background:var(--lime);color:var(--limeink);border:0;font-size:18px;padding:7px 14px 7px 10px}.board .when,.board h1{padding-right:150px}.helmet{flex:none}
 .msg{border-top:1.5px solid var(--line);margin-top:14px;padding-top:12px;display:grid;gap:8px;justify-items:start}.msg .copy{width:100%}
 .build>.key{margin-bottom:14px}.bdays{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:0 40px}
 .bday{border-top:2px solid var(--ink);padding-block:14px 22px;display:grid;gap:10px;align-content:start}.bday.done{border-color:var(--line)}.bday header{display:flex;gap:10px;align-items:center}

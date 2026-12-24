@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.ts.net; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<title>Duty calendar</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#9d1620">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="view"><p class="wait">Loading the calendar…</p></main>
+<nav id="tabs" aria-label="Sections"></nav>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

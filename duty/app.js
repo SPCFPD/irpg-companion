@@ -1,0 +1,471 @@
+'use strict';
+{
+const $ = q => document.querySelector(q);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('duty.' + k)); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem('duty.' + k) : localStorage.setItem('duty.' + k, JSON.stringify(v)); } catch {} },
+};
+
+/* ---- dates: always plain YYYY-MM-DD strings, never shifted by the phone's time zone */
+const D = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const plus = (s, n) => { const d = D(s); d.setDate(d.getDate() + n); return iso(d); };
+const addMonth = (m, n) => { const d = D(m + '-01'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+const fmt = (s, o) => D(s).toLocaleDateString('en-US', o);
+const monthName = m => fmt(m + '-01', {month: 'long', year: 'numeric'});
+const longDay = s => fmt(s, {weekday: 'long', month: 'long', day: 'numeric'});
+const shortDay = s => fmt(s, {weekday: 'short', month: 'short', day: 'numeric'});
+const t12 = t => { const h = +t.slice(0, 2), m = t.slice(3); return `${h % 12 || 12}${m === '00' ? '' : ':' + m} ${h < 12 ? 'AM' : 'PM'}`; };
+const mins = t => t.slice(0, 2) * 60 + +t.slice(3);
+const span = (a, b, base = 0) => { let s = mins(a), e = mins(b); if (s < base) s += 1440; while (e <= s) e += 1440; return [s, e]; };
+const hours = a => `${t12(a.start)} to ${t12(a.end)}`;
+const plural = (n, w, many = w + 's') => `${n} ${n === 1 ? w : many}`;
+const list = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
+
+/* ---- server */
+// On the district's website the screens and the server have different addresses. There, reads are sent as POST because
+// another tool's offline code on that site re-sends GET requests without the sign-in.
+const FAR = window.DUTY_SITE, SERVER = FAR ? (window.DUTY_SERVER || '').replace(/\/+$/, '') : '';
+const http = async (method, path, body) => {
+  const q = method === 'GET' && body ? '?' + new URLSearchParams(body) : '';
+  let r;
+  try {
+    const key = store.get('token');
+    r = FAR ? await fetch(`${SERVER}/api/${method === 'GET' ? 'read/' : ''}${path}`, {method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json', 'X-Duty': '1', ...(key ? {Authorization: 'Bearer ' + key} : {})}, body: JSON.stringify(body || {})})
+      : await fetch('api/' + path + q, method === 'GET' ? {} : {method, headers: {'Content-Type': 'application/json', 'X-Duty': '1'}, body: JSON.stringify(body || {})});
+  } catch { throw Object.assign(new Error("Can't reach the calendar. Check your signal and try again."), {offline: true}); }
+  const out = await r.json().catch(() => null);
+  if (!r.ok || !out) throw Object.assign(new Error(out?.error || "The calendar isn't answering. Try again in a minute."), {status: r.status, offline: !out});
+  if (FAR && out.token) store.set('token', out.token);
+  return out;
+};
+const api = (...a) => (window.DUTY_API || http)(...a);
+
+let S = null, stale = null, month = null, day = null, busy = false;
+let looked = null;                 // answer to "who's on at another time"
+let forMember = null, markShift = null, markMonth = null, draft = null;
+let find = '';
+const onDuty = m => m.active && m.duty;         // on the roster and working duty shifts
+const iWork = () => !!person(S.me.id).duty;
+const admin = () => !!S.me.admin;
+const person = id => S.members.find(m => m.id === id) || {name: 'Someone', quals: []};
+const what = p => [p.position || p.quals.join(', '), p.section && p.section !== 'Active' ? p.section : ''].filter(Boolean).join(' · ');
+const shiftOf = id => S.shifts.find(s => s.id === id);
+const label = s => `${s.station} ${s.name}`.trim();
+const wday = d => D(d).getDay();
+const phone = (p, words) => p ? `<a class="btn" href="tel:${esc(p.replace(/[^\d+]/g, ''))}" aria-label="${esc('Call ' + words)}">${esc(p)}</a>` : '';
+const me = id => id === S.me.id ? ' <span class="me">You</span>' : '';
+const isPosted = d => S.posted.includes(d.slice(0, 7));
+const gapText = g => [g.short ? `${g.short} open` : '', ...g.missing.map(q => 'Needs ' + q)].filter(Boolean).join(', ');
+
+function toast(t) { $('#toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').textContent = '', 4500); }
+
+async function load(quiet) {
+  try {
+    const next = await api('GET', 'state', month ? {month} : null);
+    if (month && next.month !== month) return;   // an older answer that arrived late
+    S = next; stale = null; month = S.month;
+    if (!day) day = S.today;
+    if (S.month === S.today.slice(0, 7)) store.set('copy', S);
+  } catch (e) {
+    if (e.status === 401) { S = null; store.set('copy', null); store.set('token', null); return signIn(); }
+    const copy = store.get('copy');
+    if (!S && copy) { S = copy; month = S.month; day = day || S.today; }
+    if (!S) { $('#view').innerHTML = `<div class="wait"><p>${esc(e.message)}</p><p><button data-do="reload">Try again</button></p></div>`; return; }
+    // Saved copy: keep when it was saved, but work out "now" from this phone's own clock.
+    if (!S.saved) S = {...S, saved: S.now, lastDay: S.near.at(-1)};
+    stale = S.saved;
+    const d = new Date(); S.today = iso(d); S.now = `${S.today}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    S.near = Array.from({length: 10}, (_, i) => plus(S.today, i - 1)).filter(x => x <= S.lastDay);
+    if (S.month !== month) month = S.month;
+    if (!quiet) toast(e.message);
+  }
+  draw();
+}
+
+/* ---- frame */
+const VIEWS = {duty: ['On duty', dutyView], calendar: ['Calendar', monthView], days: ['My days', daysView], people: ['People', peopleView], manage: ['Manage', manageView]};
+const view = () => { const h = location.hash.slice(1); return VIEWS[h] && (h !== 'manage' || S?.me.admin) ? h : 'duty'; };
+
+function draw() {
+  if (!S) return;
+  const v = view(), asks = S.trades.filter(t => t.to_member === S.me.id).length;
+  document.title = VIEWS[v][0] + ' · ' + S.cfg.name;
+  $('#top').innerHTML = `<div class="in"><b>${esc(S.cfg.name)}</b><button data-do="account">${esc(S.me.name.split(' ')[0])}</button></div>` +
+    (stale ? `<p class="stale">No connection. This is the schedule as of ${esc(shortDay(stale.slice(0, 10)))}, ${t12(stale.slice(11))}. Later changes won't show.</p>` : '');
+  $('#tabs').innerHTML = Object.entries(VIEWS).filter(([k]) => k !== 'manage' || admin()).map(([k, [name]]) =>
+    `<a href="#${k}"${k === v ? ' aria-current="page"' : ''}><span>${name}${k === 'duty' && asks ? `<i aria-label="${plural(asks, 'request')} for you">${asks}</i>` : ''}</span></a>`).join('');
+  const f = document.activeElement?.id;
+  $('#view').innerHTML = VIEWS[v][1]();
+  if (f && document.activeElement?.id !== f) document.getElementById(f)?.focus({preventScroll: true});
+}
+
+/* ---- on duty */
+function crewCard(s, rows, nowAt) {
+  const [a, b] = span(s.start, s.end), pct = nowAt == null ? null : Math.min(100, Math.max(0, (nowAt - a) / (b - a) * 100));
+  return `<section><h2>${esc(label(s))}</h2><p class="t">${hours(s)}</p>${pct == null ? '' : `<div class="bar" role="img" aria-label="${Math.round(pct)} percent of the shift has passed"><i style="width:${pct}%"></i></div>`}
+    <ul class="names">${rows.map(r => { const p = person(r.member), odd = r.start !== s.start || r.end !== s.end;
+      return `<li><div><strong>${esc(p.name)}</strong>${esc([p.call, what(p), odd ? hours(r) : ''].filter(Boolean).join(' · '))}</div>${phone(p.phone, p.name)}</li>`; }).join('')}</ul></section>`;
+}
+const byShift = rows => { const m = new Map(); for (const r of rows) { const k = r.date + '|' + r.shift; m.set(k, [...(m.get(k) || []), r]); } return [...m.values()]; };
+
+function dutyView() {
+  const now = mins(S.now.slice(11)), at = d => 1440 * Math.round((D(S.today) - D(d)) / 864e5) + now;
+  const spanOf = r => span(r.start, r.end, mins(shiftOf(r.shift).start));
+  const on = S.week.filter(r => { const [a, b] = spanOf(r), t = at(r.date); return a <= t && t < b; });
+  const later = S.week.filter(r => spanOf(r)[0] > at(r.date)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const next = later.length ? later.filter(r => r.date === later[0].date && r.shift === later[0].shift) : [];
+  const forMe = S.trades.filter(t => iWork() && t.member !== S.me.id && (t.to_member === S.me.id || t.to_member == null));
+  const mineNext = S.mine.filter(r => r.date >= S.today && !(r.date === S.today && spanOf(r)[1] <= now));
+  const ahead = S.near.filter(d => d >= S.today).slice(0, 8);
+  const mayTake = d => iWork() && d > S.today && S.cfg.self_serve && isPosted(d);
+
+  return `<div class="board"><div class="in"><p class="when">${longDay(S.today)}, ${t12(S.now.slice(11))}</p><h1>On duty now</h1>
+    ${stale && S.today > S.lastDay ? '<p class="none">This saved copy is too old to say. Connect to see who is on.</p>' : on.length ? `<div class="crews">${byShift(on).map(r => crewCard(shiftOf(r[0].shift), r, at(r[0].date))).join('')}</div>` : `<p class="none">No one is scheduled right now.</p>`}
+    ${next.length && !on.length ? `<p class="when" style="margin-top:10px">Next: ${next[0].date === S.today ? 'today' : shortDay(next[0].date)} at ${t12(next[0].start)}, ${esc(label(shiftOf(next[0].shift)))}: ${esc(list(next.map(r => person(r.member).name)))}</p>` : ''}
+  </div></div>
+  <div class="in cols"><div>
+    ${forMe.length ? `<section class="sect"><h2>Shifts that need someone</h2><ul class="lines">${forMe.map(t => `<li><span class="d">${shortDay(t.date)}</span><div>${esc(person(t.member).name)} asks ${t.to_member ? 'you' : 'anyone'} to take ${esc(label(shiftOf(t.shift)))}, ${hours(t)}${t.note ? `<br><span class="soft">${esc(t.note)}</span>` : ''}</div>
+      <button class="main" data-do="take" data-id="${t.id}">Take it</button>${t.to_member ? `<button data-do="decline" data-id="${t.id}">Can't</button>` : ''}</li>`).join('')}</ul></section>` : ''}
+    <section class="sect"><h2>The next week</h2><ul class="lines">${ahead.map(d => {
+      const rows = byShift(S.week.filter(r => r.date === d)), ev = S.events.filter(e => e.date === d);
+      const gaps = S.shifts.filter(s => S.weekGaps[d + '|' + s.id] && (isPosted(d))).map(s => [s, S.weekGaps[d + '|' + s.id]]);
+      return `<li><span class="d">${d === S.today ? 'Today' : shortDay(d)}</span><div>${rows.map(r => `<p>${r.map(x => esc(person(x.member).name) + me(x.member)).join(', ')}<br><span class="soft small">${esc(label(shiftOf(r[0].shift)))}, ${hours(shiftOf(r[0].shift))}</span></p>`).join('')}
+        ${ev.map(e => `<p>${esc(e.title)}${e.start ? ', ' + t12(e.start) : ''}</p>`).join('')}
+        ${!rows.length && !ev.length ? `<p class="soft">${isPosted(d) ? 'No one scheduled' : 'Not posted yet'}</p>` : ''}</div>
+        ${gaps.map(([s, g]) => mayTake(d) && !S.mine.some(r => r.date === d && r.shift === s.id) ? `<button data-do="day" data-d="${d}"><span class="tag">${esc(gapText(g))}</span></button>` : `<span class="tag">${esc(gapText(g))}</span>`).join('')}</li>`; }).join('')}</ul></section>
+  </div><div>
+    <section class="sect"><h2>My shifts</h2>${mineNext.length ? `<ul class="lines">${mineNext.slice(0, 12).map(mineRow).join('')}</ul>` : '<p class="soft">You have no shifts on the posted schedule.</p>'}</section>
+    <section class="sect"><h2>Who's on at another time?</h2><form data-form="look" class="form"><div class="two"><label>Date<input type="date" id="ld" name="date" required value="${esc(looked?.date || S.today)}"></label><label>Time<input type="time" id="lt" name="time" required value="${esc(looked?.time || S.now.slice(11))}"></label></div><button>Check</button></form>
+      ${looked ? `<p style="margin-top:12px"><b>${shortDay(looked.date)} at ${t12(looked.time)}</b></p>${looked.rows.length ? `<ul class="lines">${looked.rows.map(r => `<li><div><b>${esc(person(r.member).name)}</b><br><span class="soft small">${esc(label(shiftOf(r.shift)))}, ${hours(r)}</span></div>${phone(person(r.member).phone, person(r.member).name)}</li>`).join('')}</ul>` : `<p class="soft">${isPosted(looked.date) ? 'No one is scheduled then.' : `The ${monthName(looked.date.slice(0, 7))} schedule isn't posted yet.`}</p>`}` : ''}</section>
+  </div></div>`;
+}
+function mineRow(r) {
+  const t = S.trades.find(t => t.assignment === r.id), open = r.date > S.today && S.cfg.self_serve;
+  return `<li><span class="d">${r.date === S.today ? 'Today' : shortDay(r.date)}</span><div>${esc(label(shiftOf(r.shift)))}<br><span class="soft small">${hours(r)}${t ? `. Asked ${t.to_member ? esc(person(t.to_member).name) : 'anyone'} to take it; it's yours until they do.` : ''}</span></div>
+    ${t ? `<button data-do="untrade" data-id="${t.id}">Keep it</button>` : open ? `<button data-do="trade" data-id="${r.id}">Find cover</button>` : r.date === S.today && !admin() ? '<span class="soft small">Changes today go through an administrator</span>' : ''}</li>`;
+}
+
+/* ---- month */
+const initials = n => n.split(/\s+/).map(w => w[0]).filter((c, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
+// Fire only is red, medical only is blue, both is green. Officers and engineers count as fire.
+const MED = ['EMR', 'EMT', 'EMT-IV', 'AEMT', 'Paramedic'], FIRE = ['Firefighter', 'Officer', 'Engineer'];
+const kind = p => { const f = p.quals.some(q => FIRE.includes(q)), m = p.quals.some(q => MED.includes(q)); return f && m ? 'dual' : f ? 'fire' : m ? 'med' : ''; };
+const callNo = p => p.call ? `<span class="${kind(p)}">${esc(p.call)}</span>` : '';
+const KEY = '<p class="key"><span class="fire">Firefighter</span><span class="med">EMT or paramedic</span><span class="dual">Both</span></p>';
+const offersOn = (d, sid) => S.offers.filter(o => o.date === d && (!sid || o.shift === sid));
+const short = p => /^\d{1,4}$/.test(p.call || '') ? p.call : initials(p.name);   // call numbers fit a phone's calendar and are never shared
+const lastName = n => { const last = n.split(/\s+/).at(-1); return S.members.filter(m => m.active && m.name.split(/\s+/).at(-1) === last).length > 1 ? n[0] + '. ' + last : last; };
+
+function monthView() {
+  const posted = S.posted.includes(S.month), past = S.month < S.today.slice(0, 7);
+  if (!S.days.includes(day)) day = S.month === S.today.slice(0, 7) ? S.today : S.month + '-01';
+  const open = Object.entries(S.gaps).filter(([k]) => k.startsWith(S.month));
+  const spots = open.reduce((n, [, g]) => n + Math.max(g.short, g.missing.length), 0);
+  let bar = '';
+  if (admin() && !past) {
+    const sent = S.all.submitted.filter(x => onDuty(person(x.member))).length, all = S.members.filter(onDuty).length;
+    bar = `<div class="draft"><p><b>${posted ? 'Posted. Everyone can see it.' : 'Draft. Only administrators can see it.'}</b> ${spots ? plural(spots, 'open spot') + '.' : 'Every shift is covered.'} ${sent} of ${all} people have submitted days.${posted ? '' : ' Dashed outlines are offers, not assignments.'}</p>
+      <div class="row">${posted ? '' : '<button class="main" data-do="post">Post schedule</button>'}<button data-do="fill">Fill open spots</button><button data-do="who">Submissions</button>${posted ? '<button class="link" data-do="unpost">Take back to draft</button>' : ''}</div></div>`;
+  } else if (!posted && !past) {
+    const due = addMonth(S.month, -1) + '-' + String(S.cfg.due_day).padStart(2, '0');
+    bar = `<div class="draft"><p><b>The ${monthName(S.month)} schedule isn't posted yet.</b> Dashed outlines show who has offered to work. A dark tag counts how many people a day still needs. ${iWork() ? `Days are due ${shortDay(due)}.</p><div class="row"><button class="main" data-do="mydays">Submit my days</button></div>` : '</p>'}</div>`;
+  }
+  return `<div class="in"><div class="mhead"><h1>${monthName(S.month)}</h1><button data-do="month" data-n="-1" aria-label="Previous month">‹</button><button data-do="thismonth">Today</button><button data-do="month" data-n="1" aria-label="Next month">›</button></div>${bar}
+    <div class="split"><div><div class="grid">${'Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(d => `<span>${d}</span>`).join('')}${S.days.map(cell).join('')}</div>
+      ${KEY}<p style="margin-top:6px" class="soft">Tap a day for names, times and phone numbers.${window.DUTY_API ? '' : ' <button class="link" data-do="print">Print this month</button>'}</p></div>
+    <section class="panel" id="panel" aria-live="polite">${dayPanel(day)}</section></div></div>`;
+}
+function cell(d) {
+  const rows = S.grid.filter(r => r.date === d), ev = S.events.filter(e => e.date === d);
+  const planning = !isPosted(d) && d >= S.today, offers = [...new Set(offersOn(d).map(o => o.member))].filter(m => !rows.some(r => r.member === m)).sort((a, b) => (b === S.me.id) - (a === S.me.id));
+  const gap = planning && !admin() ? S.shifts.reduce((n, s) => n + (s.active && s.days.includes(wday(d)) ? Math.max(0, s.need - offersOn(d, s.id).length) : 0), 0)
+    : S.shifts.reduce((n, s) => { const g = S.gaps[d + '|' + s.id]; return n + (g ? Math.max(g.short, g.missing.length) : 0); }, 0);
+  const all = [...rows.map(r => [r.member, '']), ...offers.map(m => [m, ' offer'])], tag = ([id, more]) => { const p = person(id); return `<span class="p ${kind(p)}${more}${id === S.me.id ? ' me' : ''}"><span class="full">${esc(lastName(p.name))}</span><span class="ini">${esc(short(p))}</span></span>`; };
+  const say = `${longDay(d)}. ${rows.length ? rows.map(r => person(r.member).name).join(', ') : 'No one scheduled'}${offers.length ? '. Offered: ' + offers.map(m => person(m).name).join(', ') : ''}${gap ? `. ${gap} open` : ''}${ev.length ? '. ' + ev.map(e => e.title).join(', ') : ''}`;
+  return `<button id="c${d}" class="day${d.slice(0, 7) === S.month ? '' : ' out'}${d === S.today ? ' now' : ''}" data-do="pickday" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(say)}"><b>${+d.slice(8)}</b>
+    ${all.slice(0, all.length > 5 ? 4 : 5).map(tag).join('')}${all.length > 5 ? `<span>+${all.length - 4}</span>` : ''}
+    ${gap ? `<span class="open">${gap}<span class="full"> open</span></span>` : ''}${ev.map(e => `<span class="ev"><span class="full">${esc(e.title)}</span><span class="ini">Event</span></span>`).join('')}</button>`;
+}
+function offerList(d, s, crew) {
+  const o = offersOn(d, s.id).map(x => person(x.member)).filter(p => !crew.some(r => r.member === p.id));
+  return isPosted(d) || !o.length ? '' : `<p style="margin-top:8px"><b>Offered to work</b></p><ul class="lines offers">${o.map(p => `<li><div>${callNo(p)} ${esc(p.name)}${me(p.id)} <span class="soft small">${esc(what(p))}</span></div></li>`).join('')}</ul>`;
+}
+function dayPanel(d) {
+  const rows = S.grid.filter(r => r.date === d), ev = S.events.filter(e => e.date === d), a = admin(), posted = isPosted(d);
+  const runs = S.shifts.filter(s => (s.active && s.days.includes(wday(d)) && (d >= S.today || a)) || rows.some(r => r.shift === s.id));
+  const others = a ? S.shifts.filter(s => s.active && !runs.includes(s)) : [];
+  const locked = !a && posted && d === S.today;
+  const block = s => {
+    const crew = rows.filter(r => r.shift === s.id), g = S.gaps[d + '|' + s.id], mine = crew.some(r => r.member === S.me.id);
+    const take = !a && iWork() && g && !mine && posted && d > S.today && S.cfg.self_serve;
+    return `<div class="shift"><header><h3>${esc(label(s))}</h3>${g ? `<span class="tag">${esc(gapText(g))}</span>` : ''}</header><p class="soft">${hours(s)}. ${plural(s.need, 'person', 'people')} needed${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</p>
+      <ul class="lines">${crew.map(r => { const p = person(r.member); return `<li><div><b>${callNo(p)} ${esc(p.name)}</b>${me(p.id)}<br><span class="soft small">${esc([what(p), r.start !== s.start || r.end !== s.end ? hours(r) : '', r.note].filter(Boolean).join(' · '))}</span></div>
+        ${a ? `<button data-do="edit" data-id="${r.id}">Edit</button>` : p.id === S.me.id ? '' : phone(p.phone, p.name)}</li>`; }).join('')}</ul>
+      ${offerList(d, s, crew)}
+      ${a ? `<button data-do="add" data-shift="${s.id}">Add someone</button>` : take ? `<button class="main" data-do="pickup" data-shift="${s.id}">Take this shift</button>` : ''}</div>`;
+  };
+  return `<h2>${longDay(d)}</h2>
+    ${ev.map(e => `<div class="shift"><h3>${esc(e.title)}</h3><p>${esc([e.start ? t12(e.start) + (e.end ? ' to ' + t12(e.end) : '') : '', e.place].filter(Boolean).join(', '))}</p>${e.note ? `<p class="soft">${esc(e.note)}</p>` : ''}${a ? `<button class="link" data-do="event" data-id="${e.id}">Edit event</button>` : ''}</div>`).join('')}
+    ${!posted && !a ? (d < S.today ? '<p>No schedule was posted for this month.</p>' : S.shifts.filter(s => s.active && s.days.includes(wday(d))).map(s => { const n = Math.max(0, s.need - offersOn(d, s.id).length);
+      return `<div class="shift"><header><h3>${esc(label(s))}</h3>${n ? `<span class="tag need">${n} more needed</span>` : ''}</header><p class="soft">${hours(s)}. Not assigned yet.</p>${offerList(d, s, []) || '<p style="margin-top:8px">No one has offered this day yet.</p>'}</div>`; }).join('') || '<p>No shifts run on this day.</p>') : runs.map(block).join('') || '<p>No shifts run on this day.</p>'}
+    ${locked && rows.length ? `<p>Only an administrator can change today's crew: ${S.members.filter(m => m.admin && m.active).map(m => esc(m.name) + (m.phone ? ' ' + esc(m.phone) : '')).join(', ')}.</p>` : ''}
+    ${a ? `<div class="row">${others.length ? '<button data-do="extra">Add another shift</button>' : ''}<button data-do="event">Add event</button></div>` : ''}`;
+}
+
+/* ---- my days */
+const MARKABLE = () => S.shifts.filter(s => s.active);
+function startDraft() {
+  const who = forMember || S.me.id;
+  if (!markMonth) markMonth = addMonth(S.today.slice(0, 7), 1);
+  const key = who + '|' + markMonth;
+  if (draft?.key === key && draft.dirty) return;
+  const saved = store.get('draft.' + key);
+  if (saved) { draft = {...saved, key, days: new Set(saved.days), dirty: true}; return; }
+  const own = who === S.me.id, src = own ? S.avail : S.all?.avail.filter(a => a.member === who) || [], sub = (own ? S.submitted : S.all?.submitted || []).find(x => x.month === markMonth && x.member === who);
+  draft = {key, days: new Set(src.filter(a => a.date.startsWith(markMonth)).map(a => a.date + '|' + a.shift)), max: sub?.max ?? '', note: sub?.note || '', at: sub?.at, dirty: false};
+}
+const keepDraft = () => { draft.dirty = true; store.set('draft.' + draft.key, {days: [...draft.days], max: draft.max, note: draft.note, at: draft.at}); };
+
+function daysView() {
+  startDraft();
+  const who = forMember || S.me.id, own = who === S.me.id, first = S.today.slice(0, 7), shifts = MARKABLE();
+  if (!shifts.some(s => s.id === markShift)) markShift = shifts[0]?.id;
+  const s = shiftOf(markShift), posted = S.posted.includes(markMonth);
+  const shiftsIn = m => S.ahead.filter(r => r.member === who && r.date.startsWith(m)), mine = shiftsIn(first), nowName = monthName(first).split(' ')[0];
+  const onNow = `<section class="mine"><h2>${own ? 'My' : 'Their'} ${nowName} shifts</h2>${mine.length ? `<div class="chips">${mine.map(r => `<button data-do="day" data-d="${r.date}"${r.date < S.today ? ' class="gone"' : ''} aria-label="${esc(longDay(r.date) + ', ' + label(shiftOf(r.shift)))}">${r.date === S.today ? 'Today' : `${fmt(r.date, {weekday: 'short'})} ${+r.date.slice(8)}`}</button>`).join('')}</div>` : `<p class="soft">${S.posted.includes(first) ? `None on the posted schedule.` : `The ${nowName} schedule isn't posted yet.`}</p>`}</section>`;
+  const due = addMonth(markMonth, -1) + '-' + String(S.cfg.due_day).padStart(2, '0');
+  const lead = D(markMonth + '-01').getDay(), dates = []; for (let d = markMonth + '-01'; d.startsWith(markMonth); d = plus(d, 1)) dates.push(d);
+  const n = draft.days.size;
+  const status = posted ? 'This schedule is posted, so sign-ups are closed. Look for open shifts on the calendar.'
+    : draft.dirty ? 'Not submitted yet.' : draft.at ? `Submitted ${shortDay(draft.at.slice(0, 10))}. You can change it until the schedule is posted.`
+    : S.today > due ? `Days were due ${shortDay(due)}. You can still submit.` : `Due ${shortDay(due)}.`;
+  const pick = admin() ? `<label style="max-width:340px;margin-top:18px">Showing<select id="forwho">${S.members.filter(m => onDuty(m) || m.id === S.me.id).map(m => `<option value="${m.id}"${m.id === who ? ' selected' : ''}>${esc(m.name)}${m.id === S.me.id ? ' (me)' : ''}</option>`).join('')}</select></label>` : '';
+  return `<div class="in">${pick}${person(who).duty ? onNow : ''}<div class="mhead"><h1>${posted ? 'On the schedule' : own ? 'Days I can work' : 'Days they can work'}<br><span class="soft" style="font-size:.7em">${monthName(markMonth)}</span></h1>
+      <button data-do="mark-month" data-n="-1" aria-label="Previous month"${markMonth <= first ? ' disabled' : ''}>‹</button><button data-do="mark-month" data-n="1" aria-label="Next month"${markMonth >= addMonth(first, 6) ? ' disabled' : ''}>›</button></div>
+    ${!person(who).duty ? `<p>${own ? "You're" : esc(person(who).name) + ' is'} on the roster but not on the duty schedule, so there are no days to submit.</p></div>` : !s ? '<p>There are no shifts to sign up for yet.</p></div>' : `
+    ${shifts.length > 1 ? `<div class="chips" role="group" aria-label="Shift">${shifts.map(x => { const c = [...draft.days].filter(k => k.endsWith('|' + x.id)).length; return `<button data-do="mark-shift" data-id="${x.id}" aria-pressed="${x.id === markShift}">${esc(label(x))}${c ? ` (${c})` : ''}</button>`; }).join('')}</div>` : ''}
+    <p style="margin-bottom:12px">${posted ? `Highlighted days are ${own ? 'your' : 'their'} shifts on <b>${esc(label(s))}</b>.` : `Tap every day ${own ? 'you' : 'they'} can work <b>${esc(label(s))}</b>, ${hours(s)}. Each day shows how many people have offered. "${s.need - 1} of ${s.need}" means it needs one more.`}</p>
+    <div class="grid mark">${'Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(d => `<span>${d}</span>`).join('')}${'<div class="day out" aria-hidden="true"></div>'.repeat(lead)}${dates.map(d => {
+      const on = posted ? shiftsIn(markMonth).some(r => r.date === d && r.shift === s.id) : draft.days.has(d + '|' + s.id), n = new Set(offersOn(d, s.id).map(o => o.member)); on ? n.add(who) : n.delete(who);
+      const off = posted || d < S.today || !s.days.includes(wday(d));
+      return `<button id="m${d}" class="day${on ? ' on' : ''}" data-do="mark" data-d="${d}" aria-pressed="${on}" aria-label="${longDay(d)}${posted ? '' : `, ${n.size} of ${s.need} offered`}"${off ? ' disabled' : ''} style="box-shadow:none"><b>${+d.slice(8)}</b>${on ? '<span>✓</span>' : ''}${off && !posted ? '' : posted ? '' : `<span class="cnt${n.size < s.need ? ' low' : ''}">${n.size < s.need ? `${n.size} of ${s.need}` : `${n.size} in`}</span>`}</button>`; }).join('')}</div>
+    ${posted ? `<p style="margin-top:16px">${status}</p>` : `
+    <div class="row" style="margin-top:12px"><button data-do="mark-many" data-k="weekdays">All weekdays</button><button data-do="mark-many" data-k="weekends">All weekends</button><button data-do="mark-many" data-k="none">Clear</button></div>
+    <div class="form" style="margin-top:20px;max-width:520px"><label>Most shifts ${own ? 'I want' : 'they want'} this month<input id="mmax" type="number" inputmode="numeric" min="0" max="62" value="${esc(draft.max)}" placeholder="No limit"></label>
+      <label>Note to the scheduler<textarea id="mnote" rows="2" maxlength="300" placeholder="Optional">${esc(draft.note)}</textarea></label></div>
+    <div class="send"><p><b>${plural(n, shifts.length > 1 ? 'shift' : 'day')} marked.</b> <span id="mstat">${status}</span></p><button class="main" data-do="submit">Submit ${monthName(markMonth).split(' ')[0]} days</button></div>`}</div>`}`;
+}
+
+/* ---- people */
+function peopleView() {
+  return `<div class="in"><div class="mhead"><h1>People</h1>${admin() ? '<button class="main" data-do="member">Add person</button>' : ''}</div>
+    <label>Search by name, call number, role or section<input id="find" type="search" value="${esc(find)}" autocomplete="off"></label><ul class="lines" id="plist" style="margin-top:14px">${peopleRows()}</ul></div>`;
+}
+function peopleRows() {
+  const q = find.trim().toLowerCase();
+  const rows = S.members.filter(m => (m.active || admin()) && (!q || [m.name, m.call, m.position, m.section, m.station, ...m.quals].join(' ').toLowerCase().includes(q))).sort((a, b) => b.active - a.active || S.groups.indexOf(a.section) - S.groups.indexOf(b.section) || (a.call || '~').localeCompare(b.call || '~', 'en', {numeric: true}));
+  const head = m => m.active ? m.section : 'Off the roster';
+  return rows.map((m, i) => `${!i || head(m) !== head(rows[i - 1]) ? `<li><h2>${esc(head(m))}</h2></li>` : ''}<li><div><b>${callNo(m)} ${esc(m.name)}</b>${me(m.id)}${m.admin ? ' <span class="soft">Administrator</span>' : ''}<br><span class="soft">${esc([m.position || m.quals.join(', '), m.station].filter(Boolean).join(' · ')) || 'No roles listed'}${m.active && !m.duty ? '<br>Not on the duty schedule' : ''}</span>${m.email ? `<br><a class="small" href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : ''}
+    ${admin() ? `<br><span class="soft small">${!m.active ? 'Off the roster' : m.joined ? 'Signs in as ' + esc(m.login) : m.invited ? 'Has a link, not signed in yet' : 'No password yet'}</span>` : ''}</div>${phone(m.phone, m.name)}${admin() ? `<button data-do="member" data-id="${m.id}">Edit</button>` : ''}</li>`).join('') || '<li>No one matches that.</li>';
+}
+
+/* ---- manage */
+function manageView() {
+  return `<div class="in"><div class="mhead"><h1>Manage</h1></div><div class="cols"><div>
+    <section class="sect" style="padding-top:4px"><div class="row"><h2 style="flex:1">Shifts</h2><button data-do="shift">Add shift</button></div><ul class="lines">${S.shifts.filter(s => s.active).map(s => `<li><div><b>${esc(label(s))}</b><br><span class="soft">${hours(s)}, ${s.days.length === 7 ? 'every day' : s.days.map(d => 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d]).join(', ')}. ${plural(s.need, 'person', 'people')}${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</span></div><button data-do="shift" data-id="${s.id}">Edit</button></li>`).join('') || '<li>Add a shift so people can submit days for it.</li>'}</ul></section>
+    <section class="sect"><h2>History</h2><p class="soft" style="margin-bottom:12px">Every change to the schedule and roster, and who made it.</p><button data-do="log">See history</button></section>
+  </div><section class="sect"><h2>Settings</h2><form data-form="settings" class="form">
+    <label>Calendar name<input id="sname" name="name" maxlength="60" required value="${esc(S.cfg.name)}"></label>
+    <label>Next month's days are due on day<input id="sdue" name="due_day" type="number" min="1" max="28" required value="${S.cfg.due_day}"></label>
+    <label class="check"><input id="sself" type="checkbox" name="self_serve"${S.cfg.self_serve ? ' checked' : ''}>Members can take open shifts and hand off their own, until the day before</label>
+    <label>Stations, one per line<textarea id="sstat" name="stations" rows="4">${esc(S.cfg.stations.join('\n'))}</textarea></label>
+    <label>Roles, one per line<textarea id="srole" name="quals" rows="7">${esc(S.cfg.quals.join('\n'))}</textarea></label>
+    <p class="err" role="alert"></p><button class="main">Save settings</button></form></section></div></div>`;
+}
+
+/* ---- sign-in */
+async function signIn(message) {
+  $('#tabs').innerHTML = ''; $('#top').innerHTML = '<div class="in"><b>Duty calendar</b></div>';
+  if ($('#dlg').open) $('#dlg').close();
+  const code = location.hash.startsWith('#join-') ? location.hash.slice(6) : null;
+  let inner;
+  if (code) {
+    try {
+      const m = await api('POST', 'invite', {code});
+      inner = `<h1>Welcome, ${esc(m.name.split(' ')[0])}</h1><p class="lead">Your sign-in name is <b>${esc(m.login)}</b>. Choose a password to finish.</p><form data-form="join" class="form"><input type="hidden" name="code" value="${esc(code)}"><input type="text" name="username" autocomplete="username" value="${esc(m.login)}" hidden><label>New password<input id="jp" type="password" name="password" autocomplete="new-password" minlength="8" required></label><p class="soft">At least 8 characters.</p><p class="err" role="alert"></p><button class="main">Save and open the calendar</button></form>`;
+    } catch (e) { message = e.message; }
+  }
+  inner ||= `<h1>Sign in</h1><p class="lead">For everyone on the district's roster.</p><form data-form="login" class="form"><label>Sign-in name<input id="ln" name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label><label>Password<input id="lp" type="password" name="password" autocomplete="current-password" required></label><p class="err" role="alert">${esc(message || '')}</p><button class="main">Sign in</button><p class="soft">First time here, or forgot your password? Ask an administrator for a sign-in link.</p></form>`;
+  $('#view').innerHTML = `<div class="sign">${inner}</div>`;
+}
+
+/* ---- dialogs */
+const dlg = $('#dlg');
+function open(title, html) {
+  dlg.innerHTML = `<h2 id="dlgt">${title}</h2>${html}`;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+}
+const foot = (go, extra = '') => `<p class="err" role="alert"></p><div class="row"><button class="main">${go}</button><button type="button" data-do="close">Cancel</button>${extra}</div>`;
+const ask = (title, words, go, path, body, done, warn) => { ask.next = {path, body, done}; open(title, `<p style="margin-bottom:16px">${words}</p><p class="err" role="alert"></p><div class="row"><button class="${warn ? 'warn' : 'main'}" data-do="yes">${go}</button><button data-do="close">Cancel</button></div>`); };
+const options = (a, v) => a.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+const stationPick = v => `<select name="station" id="fst"><option value="">None</option>${options([...new Set([...S.cfg.stations, ...(v ? [v] : [])])], v)}</select>`;
+const qualPick = on => `<div class="checks">${S.cfg.quals.map((q, i) => `<label class="check"><input type="checkbox" id="fq${i}" name="quals" value="${esc(q)}"${on.includes(q) ? ' checked' : ''}>${esc(q)}</label>`).join('')}</div>`;
+const canCopy = (words, t) => `<p class="copy" id="copytext">${esc(t)}</p><div class="row" style="margin-top:12px"><button class="main" data-do="copy">${words}</button><button data-do="close">Done</button></div>`;
+
+const home = () => S.site || location.origin + location.pathname;
+function inviteDialog(m, r) {
+  const link = window.DUTY_API ? 'https://your-server.example.ts.net/#join-' + r.code : home() + '#join-' + r.code;
+  const words = `Here's your link to ${S.cfg.name}. Your sign-in name is ${r.login}. Choose a password here: ${link}`, body = encodeURIComponent(words);
+  const quick = window.DUTY_API ? '' : `<div class="row" style="margin-bottom:12px">${m.phone ? `<a class="btn" href="sms:${esc(m.phone.replace(/[^\d+]/g, ''))}?&body=${esc(body)}">Text it</a>` : ''}${m.email ? `<a class="btn" href="mailto:${esc(m.email)}?subject=${encodeURIComponent('Your duty calendar link')}&body=${esc(body)}">Email it</a>` : ''}</div>`;
+  open(`Send ${esc(m.name.split(' ')[0])} their link`, `<p style="margin-bottom:12px">It works once, for 14 days, and lets them choose their own password.</p>${quick}${canCopy('Copy message', words)}`);
+}
+
+const act = {
+  reload: () => load(), close: () => dlg.close(),
+  print: () => window.print(),
+  day: b => { day = b.d; month = b.d.slice(0, 7); location.hash = 'calendar'; load(); },
+  pickday(b) { day = b.d; draw(); if (innerWidth < 1000) $('#panel').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest'}); },
+  month: b => { month = addMonth(S.month, +b.n); return load(); },
+  thismonth: () => { month = S.today.slice(0, 7); day = S.today; return load(); },
+  mydays() { markMonth = S.month; forMember = null; location.hash = 'days'; },
+  async yes(b, el) { const n = ask.next; el.disabled = true; try { const r = await api('POST', n.path, n.body); dlg.close(); toast(typeof n.done === 'function' ? n.done(r) : n.done); await load(true); } catch (e) { el.disabled = false; dlg.querySelector('.err').textContent = e.message; } },
+  async copy(b, el) { try { await navigator.clipboard.writeText($('#copytext').textContent); el.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('#copytext')); toast('Press and hold the text to copy it.'); } },
+
+  /* schedule */
+  add(b) {
+    const s = shiftOf(+b.shift), on = S.grid.filter(r => r.date === day && r.shift === s.id).map(r => r.member);
+    const count = id => S.grid.filter(r => r.member === id && r.date.startsWith(day.slice(0, 7))).length, max = id => S.all.submitted.find(x => x.member === id && day.startsWith(x.month))?.max;
+    const free = S.all.avail.filter(a => a.date === day && a.shift === s.id && !on.includes(a.member)).map(a => person(a.member)).filter(onDuty).sort((x, y) => count(x.id) - count(y.id));
+    const rest = S.members.filter(m => onDuty(m) && !on.includes(m.id) && !free.includes(m));
+    open(`Add to ${esc(label(s))}`, `<p class="soft">${longDay(day)}, ${hours(s)}</p><p class="err" role="alert"></p>
+      <h3 style="margin-top:14px">Said they can work</h3><div class="pick">${free.map(p => `<button data-do="put" data-shift="${s.id}" data-id="${p.id}">${esc(p.name)}<span>${esc([what(p), `${plural(count(p.id), 'shift')}${max(p.id) != null ? ' of ' + max(p.id) : ''} this month`].filter(Boolean).join(' · '))}</span></button>`).join('') || '<p class="soft">No one else marked this day.</p>'}</div>
+      <h3 style="margin-top:20px">Anyone else</h3><form data-form="put" class="form" style="margin-top:8px"><input type="hidden" name="shift" value="${s.id}"><label>Person<select id="pw" name="member" required><option value="">Choose…</option>${rest.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label><div class="row"><button class="main">Add</button><button type="button" data-do="close">Cancel</button></div></form>`);
+  },
+  async put(b) { await send('assign', {date: day, shift: +b.shift, member: +b.id}, `${person(+b.id).name} is on the schedule`); },
+  extra() { open('Add another shift', `<p style="margin-bottom:12px">These shifts don't normally run on this day.</p><div class="pick">${S.shifts.filter(s => s.active && !s.days.includes(wday(day))).map(s => `<button data-do="add" data-shift="${s.id}">${esc(label(s))}<span>${hours(s)}</span></button>`).join('')}<button data-do="close">Cancel</button></div>`); },
+  edit(b) {
+    const r = S.grid.find(r => r.id === +b.id), s = shiftOf(r.shift);
+    open(esc(label(s)), `<p class="soft" style="margin-bottom:14px">${longDay(r.date)}</p><form data-form="edit" class="form"><input type="hidden" name="id" value="${r.id}"><label>Person<select id="ew" name="member">${S.members.filter(m => onDuty(m) || m.id === r.member).map(m => `<option value="${m.id}"${m.id === r.member ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+      <div class="two"><label>From<input id="es" type="time" name="start" required value="${r.start}"></label><label>To<input id="ee" type="time" name="end" required value="${r.end}"></label></div><label>Note everyone can see<input id="en" name="note" maxlength="200" value="${esc(r.note)}"></label>${foot('Save', `<button type="button" class="warn" data-do="remove" data-id="${r.id}">Delete</button>`)}</form>`);
+  },
+  remove(b) { const r = S.grid.find(r => r.id === +b.id); ask('Delete this entry?', `${esc(person(r.member).name)} comes off ${esc(label(shiftOf(r.shift)))} on ${longDay(r.date)}. The history keeps a record.`, 'Delete entry', 'assign/delete', {id: r.id}, 'Entry deleted', true); },
+  pickup(b) { const s = shiftOf(+b.shift); ask('Take this shift?', `You'll be on ${esc(label(s))}, ${longDay(day)}, ${hours(s)}.`, 'Take shift', 'assign', {date: day, shift: s.id}, "You're on the schedule"); },
+  trade(b) {
+    const r = S.mine.find(r => r.id === +b.id);
+    open('Find cover', `<p style="margin-bottom:14px">${esc(label(shiftOf(r.shift)))}, ${longDay(r.date)}, ${hours(r)}. The shift stays yours until someone takes it.</p><form data-form="trade" class="form"><input type="hidden" name="assignment" value="${r.id}"><label>Ask<select id="tw" name="to"><option value="">Anyone on the roster</option>${S.members.filter(m => onDuty(m) && m.id !== S.me.id).map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label>Note<input id="tn" name="note" maxlength="200" placeholder="Optional"></label><p class="soft">They'll see it here when they open the calendar. It doesn't text them.</p>${foot('Ask')}</form>`);
+  },
+  take(b) { const t = S.trades.find(t => t.id === +b.id); ask('Take this shift?', `You'll be on ${esc(label(shiftOf(t.shift)))}, ${longDay(t.date)}, ${hours(t)}, in place of ${esc(person(t.member).name)}.`, 'Take shift', 'trade/accept', {id: t.id}, "You're on the schedule"); },
+  decline: b => send('trade/cancel', {id: +b.id}, 'Turned down'),
+  untrade: b => send('trade/cancel', {id: +b.id}, 'The shift stays with you'),
+  post() { const n = Object.keys(S.gaps).filter(k => k.startsWith(S.month)).length; ask(`Post ${monthName(S.month)}?`, `Everyone on the roster will see it, and submitting days for the month closes.${n ? ` ${plural(n, 'shift')} still ${n === 1 ? 'has' : 'have'} open spots, which members can pick up${S.cfg.self_serve ? '' : ' only through you'}.` : ''}`, 'Post schedule', 'month/post', {month: S.month}, 'Schedule posted'); },
+  unpost() { ask('Take back to draft?', `Members won't see ${monthName(S.month)} until you post it again.${S.month === S.today.slice(0, 7) ? ' <b>That includes who is on duty right now.</b>' : ''}`, 'Take back', 'month/unpost', {month: S.month}, 'Back to a draft', true); },
+  fill() { ask('Fill open spots?', `This adds people to open spots using the days they submitted. It spreads shifts evenly, keeps to each person's limit and never moves anyone already on the schedule.${S.posted.includes(S.month) ? ' <b>This month is posted, so members see it right away.</b>' : ''}`, 'Fill open spots', 'month/fill', {month: S.month}, r => r.added ? `Filled ${plural(r.added, 'spot')}` : 'No one who submitted days fits the open spots'); },
+  who() {
+    const sub = S.all.submitted.filter(x => onDuty(person(x.member))), not = S.members.filter(m => onDuty(m) && !sub.some(x => x.member === m.id)), due = addMonth(S.month, -1) + '-' + String(S.cfg.due_day).padStart(2, '0');
+    open(`${monthName(S.month)} submissions`, `<ul class="lines">${sub.map(x => { const n = S.all.avail.filter(a => a.member === x.member && a.date.startsWith(S.month)).length; return `<li><div><b>${esc(person(x.member).name)}</b><br><span class="soft">${plural(n, 'day')}${x.max != null ? `, at most ${plural(x.max, 'shift')}` : ''}${x.note ? `. "${esc(x.note)}"` : ''}</span></div></li>`; }).join('')}</ul>
+      ${not.length ? `<h3 style="margin:18px 0 8px">Not in yet (${not.length})</h3><p style="margin-bottom:14px">${not.map(m => esc(m.name) + (m.phone ? ' <span class="soft">' + esc(m.phone) + '</span>' : '')).join('<br>')}</p>${canCopy('Copy reminder', `Reminder: please submit the days you can work in ${monthName(S.month)} by ${shortDay(due)}. ${window.DUTY_API ? '' : home() + '#days'}`.trim())}` : '<div class="row"><button data-do="close">Done</button></div>'}`);
+  },
+  event(b) {
+    const e = S.events.find(e => e.id === +b.id) || {date: day, start: '', end: '', title: '', place: '', note: ''};
+    open(e.id ? 'Edit event' : 'Add event', `<form data-form="event" class="form">${e.id ? `<input type="hidden" name="id" value="${e.id}">` : ''}<label>Title<input id="vt" name="title" maxlength="80" required value="${esc(e.title)}" placeholder="Training night"></label><label>Date<input id="vd" type="date" name="date" required value="${e.date}"></label><div class="two"><label>From<input id="vs" type="time" name="start" value="${e.start}"></label><label>To<input id="ve" type="time" name="end" value="${e.end}"></label></div><label>Place<input id="vp" name="place" maxlength="80" value="${esc(e.place)}"></label><label>Note<input id="vn" name="note" maxlength="300" value="${esc(e.note)}"></label>${foot('Save', e.id ? `<button type="button" class="warn" data-do="event-delete" data-id="${e.id}">Delete</button>` : '')}</form>`);
+  },
+  'event-delete'(b) { ask('Delete this event?', esc(S.events.find(e => e.id === +b.id).title), 'Delete event', 'event/delete', {id: +b.id}, 'Event deleted', true); },
+
+  /* my days */
+  mark(b) { const k = b.d + '|' + markShift; draft.days.has(k) ? draft.days.delete(k) : draft.days.add(k); keepDraft(); draw(); },
+  'mark-many'(b) {
+    const s = shiftOf(markShift);
+    for (let d = markMonth + '-01'; d.startsWith(markMonth); d = plus(d, 1)) {
+      const k = d + '|' + s.id, end = [0, 6].includes(wday(d));
+      if (d < S.today || !s.days.includes(wday(d))) continue;
+      if (b.k === 'none') draft.days.delete(k); else if (end === (b.k === 'weekends')) draft.days.add(k);
+    }
+    keepDraft(); draw();
+  },
+  'mark-shift'(b) { markShift = +b.id; draw(); },
+  async 'mark-month'(b) { markMonth = addMonth(markMonth, +b.n); draft = null; if (forMember) { month = markMonth; await load(); } else draw(); },
+  async submit(b, el) {
+    el.disabled = true; const {key} = draft, [who, m] = key.split('|');
+    try { await api('POST', 'avail', {member: +who, month: m, days: [...draft.days].map(k => { const [d, s] = k.split('|'); return [d, +s]; }), max: draft.max, note: draft.note}); store.set('draft.' + key, null); draft = null; toast(`${monthName(m).split(' ')[0]} days submitted`); await load(true); }
+    catch (e) { el.disabled = false; toast(e.message); }
+  },
+
+  /* roster */
+  member(b) {
+    const m = person(+b.id), old = !!m.id;
+    open(old ? esc(m.name) : 'Add person', `<form data-form="member" class="form">${old ? `<input type="hidden" name="id" value="${m.id}">` : ''}<label>Name<input id="pn" name="name" maxlength="60" required value="${old ? esc(m.name) : ''}" autocomplete="off"></label><div class="two"><label>Call number<input id="pc" name="call" maxlength="12" value="${esc(m.call)}" autocomplete="off"></label><label>Section<select id="pg" name="section">${options(S.groups, m.section)}</select></label></div><label>Position<input id="po" name="position" maxlength="80" value="${esc(m.position)}" autocomplete="off"></label><label>Phone<input id="pp" type="tel" name="phone" maxlength="30" value="${esc(m.phone)}" autocomplete="off"></label><label>Email<input id="pe" type="email" name="email" maxlength="80" value="${esc(m.email)}" autocomplete="off"></label><label>Home station${stationPick(m.station || '')}</label><fieldset><legend>Roles</legend>${qualPick(m.quals)}</fieldset>
+      ${old ? `<label>Sign-in name<input id="pl" name="login" maxlength="40" required value="${esc(m.login)}" autocapitalize="none" autocomplete="off"></label>` : ''}<label class="check"><input id="pd" type="checkbox" name="duty"${!old || m.duty ? ' checked' : ''}>Works duty shifts</label><label class="check"><input id="pa" type="checkbox" name="admin"${m.admin ? ' checked' : ''}>Administrator: can edit and delete anything, any day</label>${foot(old ? 'Save' : 'Add and get their link')}
+      ${old ? `<div class="row">${m.active ? `<button type="button" data-do="invite" data-id="${m.id}">New sign-in link</button><button type="button" class="warn" data-do="off" data-id="${m.id}">Take off roster</button>` : `<button type="button" data-do="back" data-id="${m.id}">Put back on roster</button>`}</div>` : ''}</form>`);
+  },
+  async invite(b) { try { const r = await api('POST', 'member/invite', {id: +b.id}); inviteDialog(person(+b.id), r); load(true); } catch (e) { dlg.querySelector('.err').textContent = e.message; } },
+  off(b) { const m = person(+b.id); ask(`Take ${esc(m.name)} off the roster?`, 'They lose access right away, and their shifts from today on become open. Past shifts stay in the record.', 'Take off roster', 'member/active', {id: m.id, active: false}, r => r.cleared ? `${plural(r.cleared, 'shift')} now open` : 'Off the roster', true); },
+  back: b => send('member/active', {id: +b.id, active: true}, 'Back on the roster'),
+  shift(b) {
+    const s = shiftOf(+b.id) || {name: '', station: S.cfg.stations[0], start: '09:00', end: '15:00', need: 2, days: [0, 1, 2, 3, 4, 5, 6], quals: []};
+    open(s.id ? 'Edit shift' : 'Add shift', `<form data-form="shift" class="form">${s.id ? `<input type="hidden" name="id" value="${s.id}">` : ''}<label>Name<input id="hn" name="name" maxlength="40" required value="${esc(s.name)}" placeholder="Night on-call"></label><label>Station${stationPick(s.station)}</label><div class="two"><label>From<input id="hs" type="time" name="start" required value="${s.start}"></label><label>To<input id="he" type="time" name="end" required value="${s.end}"></label></div><p class="soft">A shift can run past midnight. The same time twice means 24 hours.</p><label>People needed<input id="hc" type="number" name="need" min="1" max="30" required value="${s.need}"></label>
+      <fieldset><legend>Runs on</legend><div class="checks" style="grid-template-columns:repeat(auto-fill,minmax(76px,1fr))">${'Sun Mon Tue Wed Thu Fri Sat'.split(' ').map((d, i) => `<label class="check"><input type="checkbox" id="hd${i}" name="days" value="${i}"${s.days.includes(i) ? ' checked' : ''}>${d}</label>`).join('')}</div></fieldset>
+      <fieldset><legend>Must include at least one</legend>${qualPick(s.quals)}</fieldset>${foot('Save', s.id ? `<button type="button" class="warn" data-do="shift-delete" data-id="${s.id}">Stop using</button>` : '')}</form>`);
+  },
+  'shift-delete'(b) { ask('Stop using this shift?', `${esc(label(shiftOf(+b.id)))} leaves the calendar from today on. Past entries stay.`, 'Stop using', 'shift/delete', {id: +b.id}, 'Shift removed', true); },
+  async log() { open('History', '<p>Loading…</p>'); try { const r = await api('GET', 'log'); open('History', `<ul class="lines">${r.map(x => `<li><div>${esc(x.text)}<br><span class="soft small">${esc(x.actor || 'Server')}, ${shortDay(x.at.slice(0, 10))}, ${t12(x.at.slice(11, 16))}</span></div></li>`).join('') || '<li>Nothing yet.</li>'}</ul><button data-do="close">Done</button>`); } catch (e) { open('History', `<p>${esc(e.message)}</p>`); } },
+
+  account() {
+    const link = S.me.calendar && (SERVER ? SERVER.replace(/^https?:\/\//, '') + '/' : location.host + location.pathname.replace(/[^/]*$/, '')) + 'ics/' + S.me.calendar + '.ics';
+    open(esc(S.me.name), `<p class="soft" style="margin-bottom:14px">Sign-in name: ${esc(S.me.login)}</p><form data-form="me" class="form"><label>My phone, shown to everyone on the roster<input id="ap" type="tel" name="phone" maxlength="30" value="${esc(S.me.phone)}"></label><p class="err" role="alert"></p><button>Save phone</button></form>
+      ${window.DUTY_API ? '' : `<h3 style="margin:22px 0 8px">My shifts in my phone's calendar</h3>${link ? `<p style="margin-bottom:10px">Your shifts update there by themselves, usually within a few hours. Keep the link private.</p><div class="row"><a class="btn" href="webcal://${esc(link)}">Add to calendar</a><button data-do="calendar">Make a new link</button></div><p class="copy small" style="margin-top:10px">https://${esc(link)}</p>` : '<button data-do="calendar">Set up</button>'}
+      <div class="row" style="margin-top:22px;justify-content:space-between"><button data-do="signout">Sign out</button><button data-do="close">Done</button></div>`}`);
+  },
+  async calendar() { try { S.me.calendar = (await api('POST', 'calendar/link')).calendar; act.account(); } catch (e) { toast(e.message); } },
+  async signout() { try { await api('POST', 'logout'); } catch (e) { return toast(e.message); } dlg.close(); for (const k of Object.keys(localStorage)) if (k.startsWith('duty.')) localStorage.removeItem(k); S = null; draft = null; month = day = forMember = markMonth = null; history.replaceState(null, '', location.pathname); signIn(); },
+};
+
+async function send(path, body, done) {
+  if (busy) return; busy = true;
+  try { const r = await api('POST', path, body); if (dlg.open) dlg.close(); if (done) toast(done); await load(true); return r; }
+  catch (e) { const err = dlg.open && dlg.querySelector('.err'); if (err) { err.textContent = e.message; err.scrollIntoView({block: 'nearest'}); } else toast(e.message); }
+  finally { busy = false; }
+}
+
+const forms = {
+  async login(f) { await api('POST', 'login', f); history.replaceState(null, '', location.pathname + (VIEWS[location.hash.slice(1)] ? location.hash : '')); await load(); },
+  async join(f) { await api('POST', 'join', f); history.replaceState(null, '', location.pathname); await load(); },
+  async look(f) { looked = {...f, rows: await api('GET', 'duty', {date: f.date, time: f.time})}; draw(); },
+  put: f => send('assign', {date: day, shift: +f.shift, member: +f.member}, `${person(+f.member).name} is on the schedule`),
+  edit: f => send('assign/edit', {...f, id: +f.id, member: +f.member}, 'Entry saved'),
+  trade: f => send('trade', {assignment: +f.assignment, to: +f.to || null, note: f.note}, 'Asked. The shift is yours until someone takes it.'),
+  event: f => { day = f.date; return send('event', {...f, id: +f.id || undefined}, 'Event saved'); },
+  async member(f, el) { const r = await send('member', {...f, id: +f.id || undefined, quals: new FormData(el).getAll('quals'), admin: !!f.admin, duty: !!f.duty}, f.id ? 'Saved' : ''); if (r?.code) inviteDialog(f, r); },
+  shift: (f, el) => send('shift', {...f, id: +f.id || undefined, quals: new FormData(el).getAll('quals'), days: new FormData(el).getAll('days').map(Number)}, 'Shift saved'),
+  me: f => send('me', f, 'Phone saved'),
+  async settings(f) { await api('POST', 'settings', {...f, self_serve: !!f.self_serve, stations: f.stations.split('\n'), quals: f.quals.split('\n')}); dirty = false; toast('Settings saved'); await load(true); },
+};
+
+document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) { const r = act[b.dataset.do]?.(b.dataset, b); r?.catch?.(x => toast(x.message)); } });
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, go = f.querySelector('button:not([type=button])');
+  go.disabled = true; try { await forms[f.dataset.form](Object.fromEntries(new FormData(f)), f); } catch (x) { const err = f.querySelector('.err'); if (err) err.textContent = x.message; else toast(x.message); } finally { go.disabled = false; }
+});
+let dirty = false;                 // someone is typing in a form on the page itself
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'find') { find = t.value; $('#plist').innerHTML = peopleRows(); }
+  else if (t.id === 'mmax' || t.id === 'mnote') { draft[t.id === 'mmax' ? 'max' : 'note'] = t.value; keepDraft(); $('#mstat').textContent = 'Not submitted yet.'; }
+  else if (t.closest('#view form')) dirty = true;
+});
+document.addEventListener('change', async e => { if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
+addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); if (!S) return; dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
+const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !document.activeElement?.matches('input,textarea,select')) load(true); };
+setInterval(refresh, 45000); document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh);
+
+window.Duty = {reset() { S = null; draft = null; month = day = looked = forMember = markMonth = markShift = null; dirty = false; if (dlg.open) dlg.close(); return load(); }};
+if (!window.DUTY_API) {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (FAR && !SERVER) {
+    $('#top').innerHTML = '<div class="in"><b>Duty calendar</b></div>';
+    $('#view').innerHTML = '<div class="wait"><p><b>The duty calendar isn\'t connected yet.</b></p><p>Check back soon.</p></div>';
+  } else location.hash.startsWith('#join-') ? signIn() : load();
+}
+}

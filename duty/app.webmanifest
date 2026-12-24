@@ -1,0 +1,1 @@
+{"name": "Duty calendar", "short_name": "Duty", "start_url": "./", "display": "standalone", "background_color": "#9d1620", "theme_color": "#9d1620", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}

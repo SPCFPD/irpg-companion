@@ -145,10 +145,10 @@ let note = {};
 const sundays = () => { const d = plus(S.today, (7 - wday(S.today)) % 7); return [0, 7, 14, 21, 28].map(n => plus(d, n)); };
 function chiefEmail() {
   const words = (note.text || '').trim(), who = S.me.name, sun = longDay(note.sunday);
-  const when = [note.date && longDay(note.date), note.time && t12(note.time)].filter(Boolean).join(' at ') || 'Any time that works for you';
+  const when = [note.date && longDay(note.date), note.time && t12(note.time)].filter(Boolean).join(' at ');
   const [subject, lead] = {question: [`Question from ${who}`, 'Chief, I have a question….'], sunday: [`Sunday Training, ${shortDay(note.sunday)}: ${who}`, `Chief, this is about Sunday Training on ${sun}.`],
-    meeting: [`Meeting request from ${who}`, `Chief, I would like to request a meeting.\n\nWhen: ${when}`]}[note.kind];
-  return {subject, lead, body: [lead, note.kind === 'meeting' && words ? `About: ${words}` : words, [S.me.name, person(S.me.id).phone].filter(Boolean).join('\n')].filter(Boolean).join('\n\n').replace('\n\nAbout: ', '\nAbout: ')};
+    meeting: [`Meeting request from ${who}`, `Chief, I would like to request a meeting.${when ? `\n\nWhen: ${when}` : ''}`]}[note.kind];
+  return {subject, lead, body: [lead, note.kind === 'meeting' && words ? `About: ${words}` : words, [S.me.name, person(S.me.id).phone].filter(Boolean).join('\n')].filter(Boolean).join('\n\n').replace(/(\nWhen: .*)\n\nAbout: /, '$1\nAbout: ')};
 }
 const chiefLink = () => { const m = chiefEmail(); return `mailto:${encodeURIComponent(person(S.chief).email || '').replace('%40', '@')}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body.replace(/\n/g, '\r\n'))}`; };
 // A text comes from their own number, so it carries their name but not their phone number or a subject.
@@ -159,10 +159,44 @@ function chiefSend(chief) {
   if (!ways.length) return `<p>${esc(chief.name)} has no phone number or email address on the roster. An administrator can add them under People.</p>`;
   return `<div class="${ways.length > 1 ? 'two' : 'form'}">${ways.join('')}</div><p class="soft small">Your ${list([chief.phone && 'Messages', chief.email && 'email'].filter(Boolean)).replace(' and ', ' or ')} app opens with this written to ${esc(chief.name)}. Tap send there.</p>`;
 }
+// Meeting times to offer: half hours in these hours over the next five days that nothing on the Chief Calendar touches.
+const MEET = {from: '08:00', to: '17:00', length: 30, days: 5};
+const hhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+async function loadFree() {
+  const mine = note, first = plus(S.today, 1), last = plus(S.today, MEET.days);
+  mine.free = null; mine.failed = false;
+  try {
+    // From today, so an entry that runs past midnight still blocks the morning.
+    const rows = await api('GET', 'chief', {from: S.today, to: last}), taken = [], block = (d, a, b) => taken.push([d, a, b]);
+    for (const e of rows) {
+      if (e.all_day) { for (let i = 0; i < e.days; i++) block(plus(e.date, i), 0, 1440); continue; }
+      const a = mins(e.start), b = mins(e.end);
+      if (b > a) block(e.date, a, b); else { block(e.date, a, 1440); block(plus(e.date, 1), 0, b); }
+    }
+    // Meetings and trainings on the duty calendar too. One with no end time is taken to last two hours.
+    for (const e of S.events) if (e.start) { const a = mins(e.start), b = e.end ? mins(e.end) : a + 120; block(e.date, a, b > a ? b : 1440); }
+    mine.free = {};
+    for (let d = first; d <= last; d = plus(d, 1)) {
+      mine.free[d] = [];
+      for (let t = mins(MEET.from); t + MEET.length <= mins(MEET.to); t += MEET.length) if (!taken.some(([x, a, b]) => x === d && a < t + MEET.length && b > t)) mine.free[d].push(hhmm(t));
+    }
+    mine.day = Object.keys(mine.free).find(d => mine.free[d].length);
+  } catch { mine.failed = true; }
+  if (note === mine && note.kind === 'meeting' && dlg.open && $('#chiefform')) chiefForm();
+}
+function meetTimes() {
+  if (note.failed) return '<p>The chief\'s free times couldn\'t be loaded. Say in your message when you can meet.</p>';
+  if (!note.free) return '<p class="soft">Checking the Chief Calendar…</p>';
+  if (!note.day) return `<p>Nothing is free on the Chief Calendar in the next ${MEET.days} days. Say in your message when you can meet.</p>`;
+  return `<fieldset><legend>Free times, next ${MEET.days} days</legend><div class="slots days">${Object.entries(note.free).map(([d, t]) => `<button type="button" id="md${d}" data-do="meetday" data-d="${d}" aria-pressed="${d === note.day}"${t.length ? '' : ' disabled'} aria-label="${longDay(d)}${t.length ? '' : ', nothing free'}">${fmt(d, {weekday: 'short'})}<b>${+d.slice(8)}</b></button>`).join('')}</div>
+    <p class="soft small">${longDay(note.day)}</p><div class="slots">${note.free[note.day].map(t => `<button type="button" id="mt${t}" data-do="meettime" data-t="${t}" aria-pressed="${note.date === note.day && note.time === t}">${t12(t)}</button>`).join('')}</div>
+    <p class="soft small">${note.time ? `You picked ${shortDay(note.date)} at ${t12(note.time)}.` : 'None of these work? Leave them blank and say when in your message.'}</p></fieldset>`;
+}
+const redoChief = id => { chiefForm(); document.getElementById(id)?.focus({preventScroll: true}); };
 function chiefForm() {
   const k = note.kind, chief = person(S.chief);
   $('#chiefform').innerHTML = `${k === 'question' ? '' : k === 'sunday' ? `<label>Which Sunday<select id="cs" name="sunday">${sundays().map(d => `<option value="${d}"${d === note.sunday ? ' selected' : ''}>${longDay(d)}</option>`).join('')}</select></label>`
-    : `<div class="two"><label>Day (optional)<input type="date" id="cd" name="date" min="${S.today}" value="${esc(note.date || '')}"></label><label>Time (optional)<input type="time" id="ct" name="time" value="${esc(note.time || '')}"></label></div>`}
+    : meetTimes()}
     <label>${{question: 'Chief, I have a question….', sunday: 'Your message', meeting: 'What is it about?'}[k]}<textarea id="cw" name="text" rows="4">${esc(note.text || '')}</textarea></label>
     ${chiefSend(chief)}`;
 }
@@ -520,6 +554,8 @@ const act = {
     open(`Message ${esc(person(S.chief).name)}`, `<div data-form="chief" class="form"><fieldset><legend>What's it about?</legend>${Object.entries(CHIEF_KINDS).map(([k, w]) => `<label class="check"><input type="radio" name="kind" id="ck-${k}" value="${k}"${k === note.kind ? ' checked' : ''}>${w}</label>`).join('')}</fieldset><div id="chiefform" class="form"></div><div class="row"><button type="button" data-do="close">Cancel</button></div></div>`);
     chiefForm();
   },
+  meetday(b) { note.day = b.d; redoChief('md' + b.d); },
+  meettime(b) { const off = note.date === note.day && note.time === b.t; note.date = off ? '' : note.day; note.time = off ? '' : b.t; redoChief('mt' + b.t); },
   sentchief() { setTimeout(() => dlg.close(), 400); },
   showchief(b) { const m = chiefEmail(), text = b.how === 'text', app = text ? 'Messages' : 'your email app'; open(`Opens in ${app}`, `<p style="margin-bottom:10px">In the tryout nothing is sent. The real calendar opens ${app} with this ready to send.</p><div class="msg"><b>To ${esc(person(S.chief).name)}</b>${text ? '' : `<p>${esc(m.subject)}</p>`}<p class="copy" style="white-space:pre-line">${esc(text ? chiefText() : m.body)}</p></div><div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`); },
   showtext(b) { open('Opens in Messages', `<p style="margin-bottom:10px">In the tryout nothing is sent. The real calendar opens Messages with this ready to send.</p><div class="msg"><b>To ${esc(person(+b.id).name)}</b><p class="copy">${esc(b.body)}</p></div><div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`); },
@@ -671,7 +707,7 @@ document.addEventListener('submit', async e => {
   go.disabled = true; try { await forms[f.dataset.form](Object.fromEntries(new FormData(f)), f); } catch (x) { const err = f.querySelector('.err'); if (err) err.textContent = x.message; else toast(x.message); } finally { go.disabled = false; }
 });
 // The message to the chief is rewritten as they type, so both links always hold what's on the screen.
-document.addEventListener('input', e => { const t = e.target; if (!t.closest('[data-form=chief]')) return; note[t.name] = t.value; if (t.name === 'kind') chiefForm(); const a = $('#chieftext'), b = $('#chiefmail'); if (a) a.href = smsLink(person(S.chief), chiefText()); if (b) b.href = chiefLink(); });
+document.addEventListener('input', e => { const t = e.target; if (!t.closest('[data-form=chief]')) return; note[t.name] = t.value; if (t.name === 'kind') { chiefForm(); if (note.kind === 'meeting' && !note.free) loadFree(); } const a = $('#chieftext'), b = $('#chiefmail'); if (a) a.href = smsLink(person(S.chief), chiefText()); if (b) b.href = chiefLink(); });
 let dirty = false;                 // someone is typing in a form on the page itself
 document.addEventListener('input', e => {
   const t = e.target;

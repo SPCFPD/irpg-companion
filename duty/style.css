@@ -153,3 +153,6 @@ dialog::backdrop{background:#1a0a08a8}dialog h2{margin-bottom:14px}
 .go p{flex:1 1 100%;font-weight:500}.go .need{color:var(--redtext);font-weight:600}
 @media(max-width:600px){.lines .wide{flex-basis:100%}}
 .msg .btn{background:var(--red);border-color:var(--red);color:#fff}
+.day .p{white-space:nowrap;overflow:hidden}.day .p>b{font-weight:700;text-decoration:underline}
+@media(max-width:699px){.day{padding:4px 1px 6px}.day .p{font:600 13px/17px Lettering,Barlow,sans-serif;padding-inline:2px;letter-spacing:-.1px}.day .offer{padding-inline:1px}}
+#dlg .small{font-size:15px}

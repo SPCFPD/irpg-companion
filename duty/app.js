@@ -193,17 +193,16 @@ function mineRow(rows) {
 }
 
 /* ---- month */
-const initials = n => n.split(/\s+/).map(w => w[0]).filter((c, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
 // On the calendar: officers green, then medical blue, then fire red. In People, those certified as both fire and medical are purple.
 const MED = ['EMR', 'EMT', 'EMT-IV', 'AEMT', 'Paramedic'], FIRE = ['Firefighter', 'Engineer'];
 const has = (p, q) => MED.includes(q) ? p.quals.some(x => MED.indexOf(x) >= MED.indexOf(q)) : p.quals.includes(q);
 const kind = p => p.quals.includes('Officer') ? 'officer' : p.quals.some(q => MED.includes(q)) ? 'med' : p.quals.some(q => FIRE.includes(q)) ? 'fire' : '';
 const kindInPeople = p => p.quals.includes('Dual certified') ? 'dual' : kind(p);
-const callNo = p => p.call ? `<span class="${kind(p)}">${esc(p.call)}</span>` : '';
+const named = (p, text) => `<span class="${kind(p)}">${esc(text || p.name)}</span>`;   // a name in its color
 const KEY = '<p class="key"><span class="fire">Firefighter</span><span class="med">EMT or paramedic</span><span class="officer">Officer</span></p>';
 const offersOn = (d, sid) => S.offers.filter(o => o.date === d && (!sid || o.shift === sid));
-const short = p => /^\d{1,4}$/.test(p.call || '') ? p.call : initials(p.name);   // call numbers fit a phone's calendar and are never shared
-const lastName = n => { const last = n.split(/\s+/).at(-1); return S.members.filter(m => m.active && m.name.split(/\s+/).at(-1) === last).length > 1 ? n[0] + '. ' + last : last; };
+// First names, as on the district's own schedule, with a last initial where two people share one.
+const first = p => { const [a, ...b] = p.name.split(/\s+/); return b.length && S.members.filter(m => onDuty(m) && m.name.split(/\s+/)[0] === a).length > 1 ? `${a} ${b.at(-1)[0]}` : a; };
 
 function monthView() {
   const posted = S.posted.includes(S.month), past = S.month < S.today.slice(0, 7);
@@ -226,13 +225,13 @@ function monthView() {
 }
 // How many more people a day still needs from offers, counting a missing officer even when enough others offered.
 const wanted = (d, s) => { const o = offersOn(d, s.id).map(x => person(x.member)); return Math.max(0, s.need - o.length, s.quals.filter(q => !o.some(p => has(p, q))).length); };
-const blockKey = () => { const s = byStation(S.shifts.filter(s => s.active)).find(g => g.length > 1); return s ? `Everyone works the whole day unless marked: ${list(s.map(x => `${esc(x.name[0])} is ${esc(x.name)} only, ${hours(x)}`))}.` : ''; };
+const blockKey = () => { const s = byStation(S.shifts.filter(s => s.active)).find(g => g.length > 1); return s ? `Everyone works the whole day unless there's a letter by the name: ${list(s.map(x => `<b>${esc(x.name[0])}</b> means ${esc(x.name)} only, ${hours(x)}`))}.` : ''; };
 function cell(d) {
   const rows = S.grid.filter(r => r.date === d), ev = S.events.filter(e => e.date === d);
   const planning = !isPosted(d) && d >= S.today, crew = people(rows), offers = people(offersOn(d)).filter(([m]) => !crew.some(([id]) => id === m)).sort((a, b) => (b[0] === S.me.id) - (a[0] === S.me.id));
   const short1 = s => { if (planning && !admin()) return wanted(d, s); const g = S.gaps[d + '|' + s.id]; return g ? Math.max(g.short, g.missing.length) : 0; };
   const gap = byStation(running(d)).reduce((n, g) => n + Math.max(...g.map(short1)), 0);   // people, not blocks: one person can cover both
-  const all = [...crew.map(x => [...x, '']), ...offers.map(x => [...x, ' offer'])], tag = ([id, ids, more]) => { const p = person(id), part = partOf(d, ids); return `<span class="p ${kind(p)}${more}${id === S.me.id ? ' me' : ''}"><span class="full">${esc(lastName(p.name) + (part.length ? ' ' + part.map(x => x[0]).join('') : ''))}</span><span class="ini">${esc(short(p) + part.map(x => x[0]).join(''))}</span></span>`; };
+  const all = [...crew.map(x => [...x, '']), ...offers.map(x => [...x, ' offer'])], tag = ([id, ids, more]) => { const p = person(id), part = partOf(d, ids); return `<span class="p ${kind(p)}${more}${id === S.me.id ? ' me' : ''}">${part.length ? `<b>${esc(part.map(x => x[0]).join(''))}</b> ` : ''}${esc(first(p))}</span>`; };
   const say = `${longDay(d)}. ${rows.length ? crew.map(([m, ids]) => person(m).name + partOf(d, ids).map(x => ', ' + x + ' only').join('')).join('; ') : 'No one scheduled'}${offers.length ? '. Offered: ' + offers.map(([m]) => person(m).name).join(', ') : ''}${gap ? `. ${gap} open` : ''}${ev.length ? '. ' + ev.map(e => e.title).join(', ') : ''}`;
   return `<button id="c${d}" class="day${d.slice(0, 7) === S.month ? '' : ' out'}${d === S.today ? ' now' : ''}" data-do="pickday" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(say)}"><b>${+d.slice(8)}</b>
     ${all.slice(0, all.length > 5 ? 4 : 5).map(tag).join('')}${all.length > 5 ? `<span>+${all.length - 4}</span>` : ''}
@@ -240,7 +239,7 @@ function cell(d) {
 }
 function offerList(d, g, rows) {
   const o = people(S.offers.filter(x => x.date === d && g.some(s => s.id === x.shift))).filter(([m]) => !g.every(s => rows.some(r => r.member === m && r.shift === s.id)));
-  return isPosted(d) ? '' : `<div class="offered"><b>Offered to work</b>${o.length ? `<ul class="lines offers">${o.map(([m, ids]) => { const p = person(m), part = partOf(d, ids); return `<li><div>${callNo(p)} ${esc(p.name)}${me(m)} <span class="soft small">${esc(what(p))}${part.length ? `. <b>${esc(part.join(', '))} only</b>` : ''}</span></div></li>`; }).join('')}</ul>` : '<p class="soft">No one yet.</p>'}</div>`;
+  return isPosted(d) ? '' : `<div class="offered"><b>Offered to work</b>${o.length ? `<ul class="lines offers">${o.map(([m, ids]) => { const p = person(m), part = partOf(d, ids); return `<li><div>${named(p)}${me(m)} <span class="soft small">${esc(what(p))}${part.length ? `. <b>${esc(part.join(', '))} only</b>` : ''}</span></div></li>`; }).join('')}</ul>` : '<p class="soft">No one yet.</p>'}</div>`;
 }
 function dayPanel(d) {
   const rows = S.grid.filter(r => r.date === d), ev = S.events.filter(e => e.date === d), a = admin(), posted = isPosted(d);
@@ -251,7 +250,7 @@ function dayPanel(d) {
     const crew = rows.filter(r => r.shift === s.id), g = S.gaps[d + '|' + s.id], mine = crew.some(r => r.member === S.me.id);
     const take = !a && iWork() && g && !mine && posted && d > S.today && S.cfg.self_serve;
     return `<div class="shift"><header><h3>${esc(s.name)}</h3>${g ? `<span class="tag">${esc(gapText(g))}</span>` : ''}</header><p class="soft">${hours(s)}. ${plural(s.need, 'person', 'people')} needed${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</p>
-      <ul class="lines">${crew.map(r => { const p = person(r.member); return `<li><div><b>${callNo(p)} ${esc(p.name)}</b>${me(p.id)}<br><span class="soft small">${esc([what(p), r.start !== s.start || r.end !== s.end ? hours(r) : '', r.note].filter(Boolean).join(' · '))}</span></div>
+      <ul class="lines">${crew.map(r => { const p = person(r.member); return `<li><div><b>${named(p)}</b>${me(p.id)}<br><span class="soft small">${esc([what(p), r.start !== s.start || r.end !== s.end ? hours(r) : '', r.note].filter(Boolean).join(' · '))}</span></div>
         ${a ? `<button data-do="edit" data-id="${r.id}">Edit</button>` : p.id === S.me.id ? '' : phone(p.phone, p.name)}</li>`; }).join('')}</ul>
       ${a ? `<button data-do="add" data-shift="${s.id}" data-only="1">Add to ${esc(s.name)} only</button>` : take ? `<button data-do="pickup" data-ids="${s.id}">Take ${esc(s.name)} only</button>` : ''}</div>`;
   };
@@ -294,9 +293,9 @@ function buildDay(d, inMonth, open) {
   const after = shifts.map(s => { const crew = [...crewOn(d, s).map(r => r.member), ...chosen.filter(x => x[2].includes(s.id)).map(x => x[0])].map(person), miss = s.quals.filter(q => !crew.some(p => has(p, q))); return {name: s.name, ok: crew.length >= s.need && !miss.length, words: `${crew.length} of ${s.need}${miss.length ? ', needs ' + list(miss).toLowerCase() : s.quals.length ? ', ' + list(s.quals).toLowerCase() + ' on' : ''}`}; });
   const same = new Set(after.map(x => x.words)).size === 1, ready = after.every(x => x.ok);
   return `<section class="bday${open ? '' : ' done'}" aria-labelledby="bh${d}"><header><h2 id="bh${d}">${fmt(d, {weekday: 'short', month: 'short', day: 'numeric'})}</h2>${open ? '' : '<span class="tag ok">Covered</span>'}</header>
-    ${on.length ? `<p><span class="soft">Assigned:</span> ${on.map(([m, ids]) => { const part = partOf(d, ids); return `${callNo(person(m))} ${esc(lastName(person(m).name))}${part.length ? ` (${esc(part.join(', '))})` : ''}`; }).join(', ')} <button class="link" data-do="day" data-d="${d}">Change</button></p>` : ''}
+    ${on.length ? `<p><span class="soft">Assigned:</span> ${on.map(([m, ids]) => { const part = partOf(d, ids); return `<b>${named(person(m), first(person(m)))}</b>${part.length ? ` (${esc(part.join(', '))})` : ''}`; }).join(', ')} <button class="link" data-do="day" data-d="${d}">Change</button></p>` : ''}
     ${free.length ? `<div class="ticks" role="group" aria-label="Offered to work">${free.map(([m, ids]) => { const p = person(m), part = partOf(d, ids), n = daysOn(inMonth, m), max = S.all.submitted.find(x => x.member === m && x.month === S.month)?.max;
-      return `<button id="t${d}-${m}" data-do="tick" data-d="${d}" data-m="${m}" aria-pressed="${pick.has(m)}" class="${kind(p)}"><b>${esc(p.call)} ${esc(lastName(p.name))}</b><span>${[part.map(x => esc(x) + ' only').join(', '), max != null ? `${n} of ${plural(max, 'day')}` : plural(n, 'day')].filter(Boolean).join(', ')}</span></button>`; }).join('')}</div>` : on.length ? '' : '<p class="soft">No one has offered this day.</p>'}
+      return `<button id="t${d}-${m}" data-do="tick" data-d="${d}" data-m="${m}" aria-pressed="${pick.has(m)}" class="${kind(p)}"><b>${esc(first(p))}</b><span>${[part.map(x => esc(x) + ' only').join(', '), max != null ? `${n} of ${plural(max, 'day')}` : plural(n, 'day')].filter(Boolean).join(', ')}</span></button>`; }).join('')}</div>` : on.length ? '' : '<p class="soft">No one has offered this day.</p>'}
     ${open || chosen.length ? `<div class="row go"><p class="${ready ? '' : 'need'}">${chosen.length ? 'With these: ' : ''}${same ? after[0].words : after.map(x => `${esc(x.name)} ${x.words}`).join('; ')}</p><button class="main" data-do="assignday" data-d="${d}"${chosen.length ? '' : ' disabled'}>Assign${chosen.length ? ' ' + plural(chosen.length, 'person', 'people') : ''}</button><button data-do="other" data-d="${d}">Someone else</button></div>` : ''}</section>`;
 }
 
@@ -365,6 +364,7 @@ function peopleRows() {
 function manageView() {
   return `<div class="in"><div class="mhead"><h1>Manage</h1></div><div class="cols"><div>
     <section class="sect" style="padding-top:4px"><div class="row"><h2 style="flex:1">Shifts</h2><button data-do="shift">Add shift</button></div><ul class="lines">${S.shifts.filter(s => s.active).map(s => `<li><div><b>${esc(label(s))}</b><br><span class="soft">${hours(s)}, ${s.days.length === 7 ? 'every day' : s.days.map(d => 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d]).join(', ')}. ${plural(s.need, 'person', 'people')}${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</span></div><button data-do="shift" data-id="${s.id}">Edit</button></li>`).join('') || '<li>Add a shift so people can submit days for it.</li>'}</ul></section>
+    <section class="sect"><h2>Paste a schedule</h2><p class="soft" style="margin-bottom:12px">Load a month that was made somewhere else. You check it before anything is saved.</p><button data-do="paste">Paste a schedule</button></section>
     <section class="sect"><h2>History</h2><p class="soft" style="margin-bottom:12px">Every change to the schedule and roster, and who made it.</p><button data-do="log">See history</button></section>
     <section class="sect"><h2>Texts</h2><p class="soft" style="margin-bottom:12px">${S.autotext ? 'The server sends coverage texts by itself.' : "Coverage texts open in each person's own Messages app, ready to send. The server can send them by itself once it has a texting account; README.txt has the steps."}</p>${S.autotext ? '<button data-do="texts">See recent texts</button>' : ''}</section>
   </div><section class="sect"><h2>Settings</h2><form data-form="settings" class="form">
@@ -393,6 +393,61 @@ async function signIn(message) {
   $('#view').innerHTML = `<div class="sign">${inner}</div>`;
 }
 
+/* ---- a month typed or made elsewhere, pasted in: "9 Aaron, Nina (AID), Dave B" or "Event 9 16:00 Board meeting" */
+const NICK = {dave: 'david', jenn: 'jennifer', jen: 'jennifer', bob: 'robert', rob: 'robert', matt: 'matthew', jim: 'james', don: 'donald', brad: 'bradley', kurt: 'kurtis', tom: 'thomas', mike: 'michael', chris: 'christopher'};
+let paste = null;                  // what was read from the pasted text, and choices for names it couldn't place
+function whoIs(text) {
+  const [f, l = ''] = text.toLowerCase().replace(/\./g, '').trim().split(/\s+/), all = S.members.filter(onDuty);
+  const hit = all.filter(m => { const [a, ...b] = m.name.toLowerCase().split(/\s+/); return (a === f || a === NICK[f] || NICK[a] === f) && (!l || (b.at(-1) || '').startsWith(l)); });
+  return hit.length === 1 ? hit[0].id : null;
+}
+function readPaste(text) {
+  const out = {month: null, days: [], events: [], bad: [], pick: {}};
+  for (const raw of text.split('\n')) {
+    const line = raw.trim(); let m;
+    if (!line) continue;
+    if ((m = line.match(/^([a-z]+)\s+(20\d\d)$/i))) { const n = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(m[1].slice(0, 3).toLowerCase()); if (n >= 0) { out.month = `${m[2]}-${String(n + 1).padStart(2, '0')}`; continue; } }
+    const date = n => { const d = `${out.month}-${String(n).padStart(2, '0')}`; return out.month && iso(D(d)) === d ? d : null; };
+    if ((m = line.match(/^event\s+(\d{1,2})\s+(?:(\d{1,2}):(\d\d)\s+)?(.+)$/i)) && date(m[1])) out.events.push({date: date(m[1]), start: m[2] ? m[2].padStart(2, '0') + ':' + m[3] : '', title: m[4].slice(0, 80)});
+    else if ((m = line.match(/^(\d{1,2})[.:)]?\s+(.+)$/)) && date(m[1])) out.days.push({date: date(m[1]), crew: m[2].split(',').map(x => x.trim()).filter(Boolean).map(x => { const [, name, more = ''] = x.match(/^([^(]*?)\s*(?:\((.*)\))?$/) || [0, x]; return {name, more}; })});
+    else out.bad.push(line);
+  }
+  for (const d of out.days) for (const c of d.crew) { c.id = whoIs(c.name); if (!c.id) out.pick[c.name] ??= ''; }
+  return out;
+}
+function checkPaste() {
+  const p = paste, odd = Object.keys(p.pick);
+  open(`Check ${monthName(p.month)}`, `<form data-form="paste" class="form"><p>${plural(p.days.length, 'day')} and ${plural(p.events.length, 'event')}. Everyone goes on for the whole day unless a block is named. People already on a day stay on it.</p>
+    ${odd.map((n, i) => `<label>Who is "${esc(n)}"?<select id="pick${i}" name="pick${i}"><option value="">Leave out for now</option>${S.members.filter(onDuty).map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><span class="soft small">On ${esc(list(p.days.filter(d => d.crew.some(c => c.name === n)).map(d => fmt(d.date, {month: 'short', day: 'numeric'}))))}. To add someone new, cancel and use People first.</span></label>`).join('')}
+    ${p.bad.length ? `<p class="err">These lines couldn't be read and will be skipped: ${p.bad.map(esc).join('; ')}</p>` : ''}
+    <ul class="lines small">${p.days.map(d => `<li><span class="d">${shortDay(d.date)}</span><div>${d.crew.map(c => c.id ? named(person(c.id)) + (c.more ? ` (${esc(c.more)})` : '') : `<b>${esc(c.name)}?</b>`).join(', ')}</div></li>`).join('')}${p.events.map(e => `<li><span class="d">${shortDay(e.date)}</span><div>${esc(e.title)}${e.start ? ', ' + t12(e.start) : ''}</div></li>`).join('')}</ul>
+    <label class="check"><input type="checkbox" name="post" id="ppost" checked>Post ${monthName(p.month)}, so everyone sees it</label>${foot('Add to the calendar')}</form>`);
+}
+async function savePaste(f) {
+  const p = paste, odd = Object.keys(p.pick), wrong = [], go = dlg.querySelector('button.main'); let people_ = 0, left = 0;
+  const now = await api('GET', 'state', {month: p.month}), saved = S; S = now;   // work from that month's schedule as it stands
+  try {
+    for (const [i, d] of p.days.entries()) {
+      go.textContent = `Adding ${i + 1} of ${p.days.length}`;
+      const on = (id, s) => now.grid.some(r => r.date === d.date && r.shift === s.id && r.member === id), blocks = running(d.date), picks = [], notes = [];
+      for (const c of d.crew) {
+        const id = c.id || +f['pick' + odd.indexOf(c.name)]; if (!id) { left++; continue; }
+        const only = blocks.filter(s => s.name.toLowerCase() === c.more.toLowerCase()), todo = (only.length ? only : blocks).filter(s => !on(id, s)).map(s => s.id);
+        if (!todo.length || picks.some(x => x.member === id) || notes.some(x => x.member === id)) continue;
+        (c.more && !only.length ? notes : picks).push({member: id, shifts: todo, note: c.more});
+      }
+      try {
+        if (picks.length) { await api('POST', 'assign/day', {date: d.date, picks}); people_ += picks.length; }
+        for (const n of notes) { for (const shift of n.shifts) await api('POST', 'assign', {date: d.date, shift, member: n.member, note: n.note}); people_++; }
+      } catch (e) { if (e.offline) throw e; wrong.push(`${shortDay(d.date)}: ${e.message}`); }
+    }
+    for (const e of p.events) if (!now.events.some(x => x.date === e.date && x.title === e.title)) await api('POST', 'event', {...e, end: '', place: '', note: ''});
+    if (f.post && !now.posted.includes(p.month)) await api('POST', 'month/post', {month: p.month});
+  } catch (e) { S = saved; throw new Error(e.message + ' Some days may be saved. It\'s safe to paste it again; nobody is added twice.'); }
+  month = p.month; day = p.month === now.today.slice(0, 7) ? now.today : p.month + '-01'; dlg.close(); location.hash = 'calendar'; await load(true);
+  open(wrong.length ? 'Added, with some problems' : `${monthName(p.month)} is in`, `<p>${plural(people_, 'assignment')} added.${left ? ` ${plural(left, 'spot')} left out because the name wasn't matched.` : ''}</p>${wrong.length ? `<ul class="lines">${wrong.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<div class="row" style="margin-top:16px"><button class="main" data-do="close">See the calendar</button></div>`);
+}
+
 /* ---- dialogs */
 const dlg = $('#dlg');
 function open(title, html) {
@@ -416,6 +471,7 @@ function inviteDialog(m, r) {
 }
 
 const act = {
+  paste() { open('Paste a schedule', `<form data-form="read" class="form"><label>Schedule<textarea id="ptext" name="text" rows="10" required placeholder="January 2027&#10;1 Aaron, Kurt, Dave B&#10;2 Nina, Matt (Day), Ian (Night)&#10;Event 5 18:00 Training"></textarea></label>${foot('Check it')}</form>`); },
   showtext(b) { open('Opens in Messages', `<p style="margin-bottom:10px">In the tryout nothing is sent. The real calendar opens Messages with this ready to send.</p><div class="msg"><b>To ${esc(person(+b.id).name)}</b><p class="copy">${esc(b.body)}</p></div><div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`); },
   ruling(b) { decide(S.trades.find(t => t.id === +b.id), !!b.ok); },
   async decide(b) { const r = await send('trade/decide', {id: +b.id, ok: !!b.ok}); if (r) afterTexts(r, b.ok ? 'Approved.' : 'Rejected.'); },
@@ -544,6 +600,8 @@ const forms = {
   async join(f) { await api('POST', 'join', f); history.replaceState(null, '', location.pathname); await load(); },
   async look(f) { looked = {...f, rows: await api('GET', 'duty', {date: f.date, time: f.time})}; draw(); },
   put: f => putOn(+f.member),
+  read(f) { const p = readPaste(f.text); if (!p.month) throw new Error('Start with the month and year on a line of its own, such as January 2027.'); if (!p.days.length && !p.events.length) throw new Error('No days were found under the month.'); paste = p; checkPaste(); },
+  paste: f => savePaste(f),
   edit: f => send('assign/edit', {...f, id: +f.id, member: +f.member, also: f.also ? f.also.split(',').map(Number) : []}, 'Entry saved'),
   trade: f => send('trade', {assignments: [...dlg.querySelectorAll('[name=part]:checked')].map(x => +x.value), to: +f.to || null, note: f.note}, 'Asked. The shift is yours for now.'),
   event: f => { day = f.date; return send('event', {...f, id: +f.id || undefined}, 'Event saved'); },

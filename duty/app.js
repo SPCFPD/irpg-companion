@@ -56,7 +56,9 @@ const admin = () => !!S.me.admin;
 const person = id => S.members.find(m => m.id === id) || {name: 'Someone', quals: []};
 const what = p => [p.position || p.quals.join(', '), p.section && p.section !== 'Active' ? p.section : ''].filter(Boolean).join(' · ');
 const shiftOf = id => S.shifts.find(s => s.id === id);
-const label = s => `${s.station} ${s.name}`.trim();
+// Overnight blocks are covered from home, so their location isn't the station.
+const place = s => mins(s.end) < mins(s.start) ? 'Home' : s.station;
+const label = s => [s.name, place(s)].filter(Boolean).join(', ');
 const wday = d => D(d).getDay();
 const phone = (p, words) => p ? `<a class="btn" href="tel:${esc(p.replace(/[^\d+]/g, ''))}" aria-label="${esc('Call ' + words)}">${esc(p)}</a>` : '';
 const me = id => id === S.me.id ? ' <span class="me">You</span>' : '';
@@ -127,7 +129,7 @@ function afterTexts(r, done) {
   open(esc(done), `<p>${window.DUTY_API ? 'In the tryout nothing is sent. The real calendar opens each of these in Messages.' : `Send ${r.texts.length > 1 ? 'these' : 'this'} to let ${r.texts.length > 1 ? 'them' : person(r.texts[0].member).name.split(' ')[0]} know. Messages opens with the words already in it.`}</p>
     ${r.texts.map(t => `<div class="msg"><b>To ${esc(person(t.member).name)}</b><p class="copy">${esc(t.body)}</p>${window.DUTY_API ? '' : smsBtn(person(t.member), t.body, 'Text ' + person(t.member).name.split(' ')[0])}</div>`).join('')}<div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`);
 }
-const swapText = t => { const g = t.parts.map(p => shiftOf(p.shift)); return `${esc(g[0].station)} ${esc(list(g.map(s => s.name)))}, ${longDay(t.date)}, ${t12(t.parts[0].start)} to ${t12(t.parts.at(-1).end)}`; };
+const swapText = t => { const g = t.parts.map(p => shiftOf(p.shift)); return `${esc(list(g.map(s => `${s.name} (${place(s)})`)))}, ${longDay(t.date)}, ${t12(t.parts[0].start)} to ${t12(t.parts.at(-1).end)}`; };
 function decide(t, ok = true) {
   open(ok ? 'Approve this change?' : 'Reject this change?', `<p><b>${esc(person(t.taker).name)}</b> would cover <b>${esc(person(t.member).name)}</b>.</p><p>${swapText(t)}</p>${t.note ? `<p class="soft">${esc(t.note)}</p>` : ''}<p class="soft" style="margin:10px 0 16px">Both of them get a text with your answer.</p><p class="err" role="alert"></p>
     <div class="row"><button${ok ? ' class="main"' : ''} data-do="decide" data-id="${t.id}" data-ok="1">Approve</button><button${ok ? '' : ' class="main"'} data-do="decide" data-id="${t.id}">Reject</button><button class="link" data-do="close">Not now</button></div>`);
@@ -155,7 +157,9 @@ function dutyView() {
   const next = later.length ? later.filter(r => r.date === later[0].date && r.shift === later[0].shift) : [];
   const forMe = S.trades.filter(t => iWork() && !t.taker && t.member !== S.me.id && (t.to_member === S.me.id || t.to_member == null));
   const waiting = S.trades.filter(t => t.taker && (admin() || S.me.id === S.chief)), covering = S.trades.filter(t => t.taker === S.me.id), chief = S.chief && person(S.chief);
-  const mineNext = S.mine.filter(r => r.date >= S.today && !(r.date === S.today && spanOf(r)[1] <= now));
+  // A day of mine is over once its last block has ended, so last night's shift stays current until morning.
+  const ended = r => spanOf(r)[1] <= at(r.date), mineAll = byDay(S.ahead.filter(r => r.member === S.me.id)), nowMonth = S.today.slice(0, 7);
+  const mineNext = mineAll.filter(g => !g.every(ended)).map(g => g.filter(r => !ended(r))), minePast = mineAll.filter(g => g[0].date.startsWith(nowMonth) && g.every(ended));
   const ahead = S.near.filter(d => d >= S.today).slice(0, 8);
   const mayTake = d => iWork() && d > S.today && S.cfg.self_serve && isPosted(d);
 
@@ -177,16 +181,25 @@ function dutyView() {
         ${!rows.length && !ev.length ? `<p class="soft">${isPosted(d) ? 'No one scheduled' : 'Not posted yet'}</p>` : ''}</div>
         ${!gap ? '' : mayTake(d) ? `<button data-do="day" data-d="${d}"><span class="tag">${esc(gap)}</span></button>` : `<span class="tag">${esc(gap)}</span>`}</li>`; }).join('')}</ul></section>
   </div><div>
-    <section class="sect"><h2>My shifts</h2>${mineNext.length ? `<ul class="lines">${byDay(mineNext).slice(0, 12).map(mineRow).join('')}</ul>` : '<p class="soft">You have no shifts on the posted schedule.</p>'}</section>
+    <section class="sect"><h2>My shifts</h2>${minePast.length ? `<h3>Earlier in ${fmt(S.today, {month: 'long'})}</h3><ul class="lines past">${minePast.map(g => `<li><span class="d">${shortDay(g[0].date)}</span><div>${shiftWords(g)}</div></li>`).join('')}</ul><h3 class="next">Coming up</h3>` : ''}${mineNext.length ? `<ul class="lines">${mineNext.slice(0, 12).map(mineRow).join('')}</ul>` : `<p class="soft">You have no ${minePast.length ? 'more ' : ''}shifts on the posted schedule.</p>`}</section>
     <section class="sect"><h2>Who's on at another time?</h2><form data-form="look" class="form"><div class="two"><label>Date<input type="date" id="ld" name="date" required value="${esc(looked?.date || S.today)}"></label><label>Time<input type="time" id="lt" name="time" required value="${esc(looked?.time || S.now.slice(11))}"></label></div><button>Check</button></form>
-      ${looked ? `<p style="margin-top:12px"><b>${shortDay(looked.date)} at ${t12(looked.time)}</b></p>${looked.rows.length ? `<ul class="lines">${looked.rows.map(r => `<li><div><b>${esc(person(r.member).name)}</b><br><span class="soft small">${esc(label(shiftOf(r.shift)))}, ${hours(r)}</span></div>${phone(person(r.member).phone, person(r.member).name)}</li>`).join('')}</ul>` : `<p class="soft">${isPosted(looked.date) ? 'No one is scheduled then.' : `The ${monthName(looked.date.slice(0, 7))} schedule isn't posted yet.`}</p>`}` : ''}</section>
+      ${looked ? `<p style="margin-top:12px"><b>${shortDay(looked.date)} at ${t12(looked.time)}</b></p>${looked.rows.length ? `<ul class="lines">${looked.rows.map(r => `<li><div><b>${esc(person(r.member).name)}</b><br><span class="soft small">${lookWords(r)}</span></div>${phone(person(r.member).phone, person(r.member).name)}</li>`).join('')}</ul>` : `<p class="soft">${isPosted(looked.date) ? 'No one is scheduled then.' : `The ${monthName(looked.date.slice(0, 7))} schedule isn't posted yet.`}</p>`}` : ''}</section>
   </div></div>`;
 }
 const byDay = rows => { const m = new Map(); for (const r of rows) { const k = r.date + '|' + shiftOf(r.shift).station; m.set(k, [...(m.get(k) || []), r]); } return [...m.values()].map(a => a.sort((x, y) => mins(x.start) - mins(y.start))); };
+// "24 hours" when someone has the whole day; the block and its hours when they don't.
+const wholeDay = g => !partOf(g[0].date, new Set(g.map(r => r.shift))).length && g.every(r => { const s = shiftOf(r.shift); return r.start === s.start && r.end === s.end; });
+const shiftWords = g => g.length > 1 && wholeDay(g) ? `24 hours from ${t12(g[0].start)}` : g.map(r => `${esc(label(shiftOf(r.shift)))}, ${hours(r)}`).join('<br>');
+// Looking up another time: whole days are assumed, so hours show only when someone that day has part of it.
+function lookWords(r) {
+  const s = shiftOf(r.shift), group = byDay(looked.all.filter(x => x.date === r.date && shiftOf(x.shift).station === s.station)).flat();
+  const of = id => group.filter(x => x.member === id), split = [...new Set(group.map(x => x.member))].some(id => !wholeDay(of(id)));
+  return esc(place(s)) + (!split ? '' : wholeDay(of(r.member)) ? ', 24 hours' : `, ${esc(s.name)} only, ${hours(r)}`);
+}
 function mineRow(rows) {
   const d = rows[0].date, asked = S.trades.filter(t => t.member === S.me.id && t.parts.some(p => rows.some(r => r.id === p.id))), left = rows.filter(r => !asked.some(t => t.parts.some(p => p.id === r.id)));
   const chief = S.chief && person(S.chief), named = t => esc(list(t.parts.map(p => shiftOf(p.shift).name)));
-  return `<li><span class="d">${d === S.today ? 'Today' : shortDay(d)}</span><div>${esc(shiftOf(rows[0].shift).station)} ${esc(list(rows.map(r => shiftOf(r.shift).name)))}<br><span class="soft small">${t12(rows[0].start)} to ${t12(rows.at(-1).end)}</span>
+  return `<li><span class="d">${d === S.today ? 'Today' : shortDay(d)}</span><div>${shiftWords(rows)}
       ${asked.map(t => `<br><span class="small">${t.taker ? `${esc(person(t.taker).name)} will cover ${named(t)} if the chief approves. It's yours until then.` : `Asked ${t.to_member ? esc(person(t.to_member).name) : 'anyone'} to take ${named(t)}. It's yours until someone does.`}</span>`).join('')}</div>
     ${asked.map(t => `${t.taker && !S.autotext && chief ? smsBtn(chief, t.text, 'Text the chief') : ''}<button data-do="untrade" data-id="${t.id}">Keep ${asked.length > 1 ? named(t) : 'it'}</button>`).join('')}
     ${left.length && d > S.today && S.cfg.self_serve ? `<button data-do="trade" data-ids="${left.map(r => r.id)}">Find cover</button>` : d === S.today && !admin() ? '<span class="soft small">Changes today go through an administrator</span>' : ''}</li>`;
@@ -241,6 +254,9 @@ function offerList(d, g, rows) {
   const o = people(S.offers.filter(x => x.date === d && g.some(s => s.id === x.shift))).filter(([m]) => !g.every(s => rows.some(r => r.member === m && r.shift === s.id)));
   return isPosted(d) ? '' : `<div class="offered"><b>Offered to work</b>${o.length ? `<ul class="lines offers">${o.map(([m, ids]) => { const p = person(m), part = partOf(d, ids); return `<li><div>${named(p)}${me(m)} <span class="soft small">${esc(what(p))}${part.length ? `. <b>${esc(part.join(', '))} only</b>` : ''}</span></div></li>`; }).join('')}</ul>` : '<p class="soft">No one yet.</p>'}</div>`;
 }
+// Who to ask about today's crew: the chief, and administrators who don't work shifts themselves.
+// Someone who works shifts and only looks after the app isn't listed.
+const deciders = () => { const a = S.members.filter(m => m.active && m.admin), b = a.filter(m => m.id === S.chief || !m.duty); return b.length ? b : a; };
 function dayPanel(d) {
   const rows = S.grid.filter(r => r.date === d), ev = S.events.filter(e => e.date === d), a = admin(), posted = isPosted(d);
   const runs = S.shifts.filter(s => (s.active && s.days.includes(wday(d)) && (d >= S.today || a)) || rows.some(r => r.shift === s.id));
@@ -249,7 +265,7 @@ function dayPanel(d) {
   const block = s => {
     const crew = rows.filter(r => r.shift === s.id), g = S.gaps[d + '|' + s.id], mine = crew.some(r => r.member === S.me.id);
     const take = !a && iWork() && g && !mine && posted && d > S.today && S.cfg.self_serve;
-    return `<div class="shift"><header><h3>${esc(s.name)}</h3>${g ? `<span class="tag">${esc(gapText(g))}</span>` : ''}</header><p class="soft">${hours(s)}. ${plural(s.need, 'person', 'people')} needed${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</p>
+    return `<div class="shift"><header><h3>${esc(s.name)}</h3>${g ? `<span class="tag">${esc(gapText(g))}</span>` : ''}</header><p class="soft">${place(s) ? esc(place(s)) + ', ' : ''}${hours(s)}. ${plural(s.need, 'person', 'people')} needed${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</p>
       <ul class="lines">${crew.map(r => { const p = person(r.member); return `<li><div><b>${named(p)}</b>${me(p.id)}<br><span class="soft small">${esc([what(p), r.start !== s.start || r.end !== s.end ? hours(r) : '', r.note].filter(Boolean).join(' · '))}</span></div>
         ${a ? `<button data-do="edit" data-id="${r.id}">Edit</button>` : p.id === S.me.id ? '' : phone(p.phone, p.name)}</li>`; }).join('')}</ul>
       ${a ? `<button data-do="add" data-shift="${s.id}" data-only="1">Add to ${esc(s.name)} only</button>` : take ? `<button data-do="pickup" data-ids="${s.id}">Take ${esc(s.name)} only</button>` : ''}</div>`;
@@ -257,13 +273,13 @@ function dayPanel(d) {
   const group = g => {
     const free = g.filter(s => S.gaps[d + '|' + s.id] && !rows.some(r => r.shift === s.id && r.member === S.me.id));
     const both = !a && iWork() && posted && d > S.today && S.cfg.self_serve && g.length > 1 && free.length === g.length;
-    return `<div class="stn"><h3>${esc(g[0].station)}</h3>${a ? `<button class="main" data-do="add" data-shift="${g[0].id}">Assign someone${g.length === 2 ? ' to both blocks' : ''}</button>` : both ? `<button class="main" data-do="pickup" data-ids="${g.map(s => s.id)}">Take ${g.length === 2 ? 'both blocks' : 'the whole day'}</button>` : ''}${g.map(block).join('')}${d >= S.today ? offerList(d, g, rows) : ''}</div>`;
+    return `<div class="stn">${byStation(runs).length > 1 ? `<h3>${esc(g[0].station)}</h3>` : ''}${a ? `<button class="main" data-do="add" data-shift="${g[0].id}">Assign someone${g.length === 2 ? ' to both blocks' : ''}</button>` : both ? `<button class="main" data-do="pickup" data-ids="${g.map(s => s.id)}">Take ${g.length === 2 ? 'both blocks' : 'the whole day'}</button>` : ''}${g.map(block).join('')}${d >= S.today ? offerList(d, g, rows) : ''}</div>`;
   };
   return `<h2>${longDay(d)}</h2>
     ${ev.map(e => `<div class="shift"><h3>${esc(e.title)}</h3><p>${esc([e.start ? t12(e.start) + (e.end ? ' to ' + t12(e.end) : '') : '', e.place].filter(Boolean).join(', '))}</p>${e.note ? `<p class="soft">${esc(e.note)}</p>` : ''}${a ? `<button class="link" data-do="event" data-id="${e.id}">Edit event</button>` : ''}</div>`).join('')}
-    ${!posted && !a ? (d < S.today ? '<p>No schedule was posted for this month.</p>' : byStation(running(d)).map(g => `<div class="stn"><h3>${esc(g[0].station)}</h3>${g.map(s => { const n = wanted(d, s), miss = s.quals.filter(q => !offersOn(d, s.id).some(x => has(person(x.member), q)));
-      return `<div class="shift"><header><h3>${esc(s.name)}</h3>${n ? `<span class="tag need">${n} more needed${miss.length ? ', including ' + esc(list(miss)).toLowerCase() : ''}</span>` : ''}</header><p class="soft">${hours(s)}. Not assigned yet.</p></div>`; }).join('')}${offerList(d, g, [])}</div>`).join('') || '<p>No shifts run on this day.</p>') : byStation(runs).map(group).join('') || '<p>No shifts run on this day.</p>'}
-    ${locked && rows.length ? `<p>Only an administrator can change today's crew: ${S.members.filter(m => m.admin && m.active).map(m => esc(m.name) + (m.phone ? ' ' + esc(m.phone) : '')).join(', ')}.</p>` : ''}
+    ${!posted && !a ? (d < S.today ? '<p>No schedule was posted for this month.</p>' : byStation(running(d)).map((g, i, all) => `<div class="stn">${all.length > 1 ? `<h3>${esc(g[0].station)}</h3>` : ''}${g.map(s => { const n = wanted(d, s), miss = s.quals.filter(q => !offersOn(d, s.id).some(x => has(person(x.member), q)));
+      return `<div class="shift"><header><h3>${esc(s.name)}</h3>${n ? `<span class="tag need">${n} more needed${miss.length ? ', including ' + esc(list(miss)).toLowerCase() : ''}</span>` : ''}</header><p class="soft">${place(s) ? esc(place(s)) + ', ' : ''}${hours(s)}. Not assigned yet.</p></div>`; }).join('')}${offerList(d, g, [])}</div>`).join('') || '<p>No shifts run on this day.</p>') : byStation(runs).map(group).join('') || '<p>No shifts run on this day.</p>'}
+    ${locked && rows.length ? `<p>Only an administrator can change today's crew: ${esc(list(deciders().map(m => m.name)))}.</p>` : ''}
     ${a ? `<div class="row">${others.length ? '<button data-do="extra">Add another shift</button>' : ''}<button data-do="event">Add event</button></div>` : ''}`;
 }
 
@@ -516,10 +532,10 @@ const act = {
       <div class="two"><label>From<input id="es" type="time" name="start" required value="${r.start}"></label><label>To<input id="ee" type="time" name="end" required value="${r.end}"></label></div><label>Note everyone can see<input id="en" name="note" maxlength="200" value="${esc(r.note)}"></label>${twin.length ? `<label class="check"><input id="ealso" type="checkbox" name="also" value="${twin.map(x => x.id)}">Also change or delete ${esc(person(r.member).name.split(' ')[0])} on ${esc(list(twin.map(x => shiftOf(x.shift).name)))}</label>` : ''}${foot('Save', `<button type="button" class="warn" data-do="remove" data-id="${r.id}">Delete</button>`)}</form>`);
   },
   remove(b) { const r = S.grid.find(r => r.id === +b.id), also = $('#ealso')?.checked ? $('#ealso').value.split(',').map(Number) : []; ask('Delete this entry?', `${esc(person(r.member).name)} comes off ${esc([r, ...S.grid.filter(x => also.includes(x.id))].map(x => label(shiftOf(x.shift))).join(' and '))} on ${longDay(r.date)}. The history keeps a record.`, 'Delete entry', 'assign/delete', {id: r.id, also}, 'Entry deleted', true); },
-  pickup(b) { const g = b.ids.split(',').map(x => shiftOf(+x)); ask('Take this shift?', `You'll be on ${longDay(day)}, ${esc(g[0].station)}: ${g.map(x => `${esc(x.name)}, ${hours(x)}`).join('; ')}.`, 'Take shift', 'assign', {date: day, shifts: g.map(x => x.id)}, "You're on the schedule"); },
+  pickup(b) { const g = b.ids.split(',').map(x => shiftOf(+x)); ask('Take this shift?', `You'll be on ${longDay(day)}: ${g.map(x => `${esc(label(x))}, ${hours(x)}`).join('; ')}.`, 'Take shift', 'assign', {date: day, shifts: g.map(x => x.id)}, "You're on the schedule"); },
   trade(b) {
     const rows = b.ids.split(',').map(x => S.mine.find(r => r.id === +x)), chief = S.chief && S.chief !== S.me.id && person(S.chief);
-    open('Find cover', `<p style="margin-bottom:14px">${longDay(rows[0].date)}, ${esc(shiftOf(rows[0].shift).station)}. It stays yours until someone offers to cover it${chief ? ' and the chief approves' : ''}.</p><form data-form="trade" class="form">${rows.length > 1 ? `<fieldset><legend>Blocks</legend>${rows.map(r => `<label class="check"><input type="checkbox" name="part" id="tp${r.id}" value="${r.id}" checked>${esc(shiftOf(r.shift).name)}, ${hours(r)}</label>`).join('')}</fieldset>` : `<input type="checkbox" name="part" value="${rows[0].id}" checked hidden>`}<label>Ask<select id="tw" name="to"><option value="">Anyone on the roster</option>${S.members.filter(m => onDuty(m) && m.id !== S.me.id).map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label>Note<input id="tn" name="note" maxlength="200" placeholder="Optional"></label><p class="soft">They'll see it here when they open the calendar. This request doesn't text them.</p>${foot('Ask')}</form>`);
+    open('Find cover', `<p style="margin-bottom:14px">${longDay(rows[0].date)}. It stays yours until someone offers to cover it${chief ? ' and the chief approves' : ''}.</p><form data-form="trade" class="form">${rows.length > 1 ? `<fieldset><legend>Blocks</legend>${rows.map(r => `<label class="check"><input type="checkbox" name="part" id="tp${r.id}" value="${r.id}" checked>${esc(shiftOf(r.shift).name)}, ${hours(r)}</label>`).join('')}</fieldset>` : `<input type="checkbox" name="part" value="${rows[0].id}" checked hidden>`}<label>Ask<select id="tw" name="to"><option value="">Anyone on the roster</option>${S.members.filter(m => onDuty(m) && m.id !== S.me.id).map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label>Note<input id="tn" name="note" maxlength="200" placeholder="Optional"></label><p class="soft">They'll see it here when they open the calendar. This request doesn't text them.</p>${foot('Ask')}</form>`);
   },
   take(b) { const t = S.trades.find(t => t.id === +b.id), wait = S.chief && ![S.me.id, t.member].includes(S.chief); open('Cover this shift?', `<p style="margin-bottom:16px">You'd cover ${swapText(t)}, for ${esc(person(t.member).name)}.${wait ? ' The chief has to approve it first.' : ''}</p><p class="err" role="alert"></p><div class="row"><button class="main" data-do="cover" data-id="${t.id}">${wait ? 'Offer to cover' : 'Take shift'}</button><button data-do="close">Cancel</button></div>`); },
   async cover(b) { const r = await send('trade/accept', {id: +b.id}); if (r) afterTexts(r, r.pending ? 'Now ask the chief.' : "You're on the schedule."); },
@@ -598,7 +614,11 @@ async function send(path, body, done) {
 const forms = {
   async login(f) { await api('POST', 'login', f); history.replaceState(null, '', location.pathname + (VIEWS[location.hash.slice(1)] ? location.hash : '')); await load(); },
   async join(f) { await api('POST', 'join', f); history.replaceState(null, '', location.pathname); await load(); },
-  async look(f) { looked = {...f, rows: await api('GET', 'duty', {date: f.date, time: f.time})}; draw(); },
+  async look(f) {
+    const rows = await api('GET', 'duty', {date: f.date, time: f.time}), old = [...new Set(rows.map(r => r.date.slice(0, 7)))].filter(m => m < S.today.slice(0, 7));
+    let all = S.ahead; for (const m of old) all = all.concat((await api('GET', 'state', {month: m})).grid.filter(r => r.date.startsWith(m)));
+    looked = {...f, rows, all}; draw();
+  },
   put: f => putOn(+f.member),
   read(f) { const p = readPaste(f.text); if (!p.month) throw new Error('Start with the month and year on a line of its own, such as January 2027.'); if (!p.days.length && !p.events.length) throw new Error('No days were found under the month.'); paste = p; checkPaste(); },
   paste: f => savePaste(f),

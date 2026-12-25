@@ -71,6 +71,7 @@ const gapText = g => [g.short ? `${g.short} open` : '', ...g.missing.map(q => 'n
 
 function toast(t) { $('#toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').textContent = '', 4500); }
 
+let cc = null;                     // the Chief Calendar, in chief.js
 async function load(quiet) {
   try {
     const next = await api('GET', 'state', month ? {month} : null);
@@ -92,12 +93,13 @@ async function load(quiet) {
     if (S.month !== month) month = S.month;
     if (!quiet) toast(e.message);
   }
+  if (view() === 'chief') await cc.fetch();
   draw();
   if (decision) { const l = decision, t = S.trades.find(t => t.code === l.code); decision = null; !S.boss && S.me.id !== S.chief ? toast('Only the chief or an administrator can answer that.') : !t ? toast('That change has already been settled or withdrawn.') : S.me.admin || S.me.id === S.chief ? decide(t, l.ok) : toast('Switch to Administrator to answer that.'); }
 }
 
 /* ---- frame */
-const VIEWS = {duty: ['On duty', dutyView], calendar: ['Calendar', monthView], days: ['My days', daysView], people: ['People', peopleView], manage: ['Manage', manageView], build: ['Build schedule', buildView]};
+const VIEWS = {duty: ['On duty', dutyView], calendar: ['Calendar', monthView], days: ['My days', daysView], chief: ['Chief Calendar', () => cc.view()], people: ['People', peopleView], manage: ['Manage', manageView], build: ['Build schedule', buildView]};
 const view = () => { const h = location.hash.slice(1); return VIEWS[h] && (!['manage', 'build'].includes(h) || S?.me.admin) ? h : 'duty'; };
 
 function draw() {
@@ -111,6 +113,7 @@ function draw() {
     `<a href="#${k}"${k === v || k === 'calendar' && v === 'build' ? ' aria-current="page"' : ''}><span>${name}${k === 'duty' && asks ? `<i aria-label="${plural(asks, 'request')} for you">${asks}</i>` : ''}</span></a>`).join('');
   const f = document.activeElement?.id;
   $('#view').innerHTML = VIEWS[v][1]();
+  if (v === 'chief') cc.after();
   if (f && document.activeElement?.id !== f) document.getElementById(f)?.focus({preventScroll: true});
 }
 
@@ -525,7 +528,7 @@ const act = {
       <div class="row" style="margin-top:22px;justify-content:space-between"><button data-do="signout">Sign out</button><button data-do="close">Done</button></div>`}`);
   },
   async calendar() { try { S.me.calendar = (await api('POST', 'calendar/link')).calendar; act.account(); } catch (e) { toast(e.message); } },
-  async signout() { try { await api('POST', 'logout'); } catch (e) { return toast(e.message); } dlg.close(); for (const k of Object.keys(localStorage)) if (k.startsWith('duty.')) localStorage.removeItem(k); S = null; draft = null; month = day = forMember = markMonth = null; asMember = false; history.replaceState(null, '', location.pathname); signIn(); },
+  async signout() { try { await api('POST', 'logout'); } catch (e) { return toast(e.message); } dlg.close(); for (const k of Object.keys(localStorage)) if (k.startsWith('duty.')) localStorage.removeItem(k); S = null; draft = null; month = day = forMember = markMonth = null; cc.reset(); asMember = false; history.replaceState(null, '', location.pathname); signIn(); },
 };
 
 const putOn = id => send('assign', {date: day, member: id, shifts: [...dlg.querySelectorAll('[name=blk]:checked')].map(x => +x.value)}, `${person(id).name} is on the schedule`);
@@ -563,11 +566,13 @@ document.addEventListener('input', e => {
   else if (t.closest('#view form')) dirty = true;
 });
 document.addEventListener('change', async e => { if (e.target.id === 'needonly') { needOnly = e.target.checked; draw(); } if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
-addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); readLink(); if (!S) return; if (decision || view() === 'build') { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
+addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); readLink(); if (!S) return; if (decision || ['build', 'chief'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
 const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !document.activeElement?.matches('input,textarea,select')) load(true); };
 setInterval(refresh, 45000); document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh);
 
-window.Duty = {asMember(v) { asMember = v; }, reset() { S = null; draft = null; month = day = looked = forMember = markMonth = markMode = null; ticks = {}; dirty = false; if (dlg.open) dlg.close(); return load(); }};
+window.Duty = {asMember(v) { asMember = v; }, reset() { S = null; draft = null; month = day = looked = forMember = markMonth = markMode = null; ticks = {}; dirty = false; cc.reset(); if (dlg.open) dlg.close(); return load(); }};
+cc = window.ChiefCal({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shortDay, list, plural, open, foot, toast, send, dlg, state: () => S, draw});
+Object.assign(act, cc.act); Object.assign(forms, cc.forms);
 if (!window.DUTY_API) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (FAR && !SERVER) {

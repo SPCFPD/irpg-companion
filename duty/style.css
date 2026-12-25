@@ -20,15 +20,15 @@ p{margin:0}a{color:inherit}ul{list-style:none;margin:0;padding:0}
 .soft{color:var(--soft)}.small{font-size:14px}
 
 button,.btn{font:600 16px/1.2 Barlow,system-ui,sans-serif;min-height:44px;padding:10px 16px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-button.main{background:var(--red);border-color:var(--red);color:#fff}
+button.main,.btn.main{background:var(--red);border-color:var(--red);color:#fff}
 button.link{border:0;background:none;padding-inline:4px;text-decoration:underline;text-underline-offset:3px;font-weight:500}
 button.warn{color:var(--redtext);border-color:currentColor}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid light-dark(#1d5fd1,#8ab8ff);outline-offset:2px}
 input,select,textarea{font:16px/1.4 Barlow,system-ui,sans-serif;width:100%;min-height:44px;padding:9px 11px;border:1.5px solid light-dark(#a49895,#75645f);border-radius:6px;background:var(--bg);color:var(--ink)}
-input[type=checkbox]{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--red);flex:none}
+input[type=checkbox],input[type=radio]{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--red);flex:none}
 input[type=date],input[type=time]{-webkit-appearance:none;appearance:none}
-label{display:block;font-weight:600}label>input:not([type=checkbox]),label>select,label>textarea{margin-top:5px;font-weight:400}
+label{display:block;font-weight:600}label>input:not([type=checkbox],[type=radio]),label>select,label>textarea{margin-top:5px;font-weight:400}
 label.check{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500}
 fieldset{border:0;padding:0;margin:0}legend{font-weight:600;padding:0;margin-bottom:2px}
 .form{display:grid;gap:16px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

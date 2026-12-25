@@ -138,7 +138,27 @@ function decide(t, ok = true) {
 const HELMET = `<svg class="helmet" viewBox="0 0 52 38" width="40" height="29" aria-hidden="true" stroke="#23260a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
   <path d="M12 26C12 12 19 5 28 5s15 8 15 21z" fill="#fff"/><path d="M19 9C23 1 34 1 38 10" fill="none" stroke-width="3"/><path d="M25 6c-3 5-4 12-4 19M33 6c2 5 3 12 3 19" fill="none" stroke-width="1.5"/>
   <path d="M3 27c8-3 30-3 40-1 4 1 7 4 7 8-8-3-34-4-44-3-3 0-5-3-3-4z" fill="#fff"/><path d="M8 25 7 11c2-1 4-2 6-4 2 2 4 3 6 4l-2 14z" fill="#c4161f"/></svg>`;
-const CHIEF_WORDS = 'Chief, I have a question….';
+
+/* ---- email to the chief: written here, sent from the person's own email app, so the server needs no setup */
+const CHIEF_KINDS = {question: 'Ask a question', sunday: 'Sunday Training', meeting: 'Request Meeting'};
+let note = {};
+const sundays = () => { const d = plus(S.today, (7 - wday(S.today)) % 7); return [0, 7, 14, 21, 28].map(n => plus(d, n)); };
+function chiefEmail() {
+  const words = (note.text || '').trim(), who = S.me.name, sun = longDay(note.sunday);
+  const when = [note.date && longDay(note.date), note.time && t12(note.time)].filter(Boolean).join(' at ') || 'Any time that works for you';
+  const [subject, lead] = {question: [`Question from ${who}`, 'Chief, I have a question….'], sunday: [`Sunday Training, ${shortDay(note.sunday)}: ${who}`, `Chief, this is about Sunday Training on ${sun}.`],
+    meeting: [`Meeting request from ${who}`, `Chief, I would like to request a meeting.\n\nWhen: ${when}`]}[note.kind];
+  return {subject, lead, body: [lead, note.kind === 'meeting' && words ? `About: ${words}` : words, [S.me.name, person(S.me.id).phone].filter(Boolean).join('\n')].filter(Boolean).join('\n\n').replace('\n\nAbout: ', '\nAbout: ')};
+}
+const chiefLink = () => { const m = chiefEmail(); return `mailto:${encodeURIComponent(person(S.chief).email || '').replace('%40', '@')}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body.replace(/\n/g, '\r\n'))}`; };
+function chiefForm() {
+  const k = note.kind, chief = person(S.chief);
+  $('#chiefform').innerHTML = `${k === 'question' ? '' : k === 'sunday' ? `<label>Which Sunday<select id="cs" name="sunday">${sundays().map(d => `<option value="${d}"${d === note.sunday ? ' selected' : ''}>${longDay(d)}</option>`).join('')}</select></label>`
+    : `<div class="two"><label>Day (optional)<input type="date" id="cd" name="date" min="${S.today}" value="${esc(note.date || '')}"></label><label>Time (optional)<input type="time" id="ct" name="time" value="${esc(note.time || '')}"></label></div>`}
+    <label>${{question: 'Chief, I have a question….', sunday: 'Your message', meeting: 'What is it about?'}[k]}<textarea id="cw" name="text" rows="4">${esc(note.text || '')}</textarea></label>
+    ${window.DUTY_API ? '<button type="button" class="main" data-do="showemail">Open email</button>' : chief.email ? `<a class="btn main" id="chiefsend" data-do="sentemail" href="${esc(chiefLink())}">Open email</a><p class="soft small">Your email app opens with this written to ${esc(chief.name)}, ${esc(chief.email)}. Tap send there.</p>`
+      : `<p>${esc(chief.name)} has no email address on the roster. An administrator can add one under People.</p>`}`;
+}
 
 /* ---- on duty */
 function crewCard(s, rows, nowAt) {
@@ -163,7 +183,7 @@ function dutyView() {
   const ahead = S.near.filter(d => d >= S.today).slice(0, 8);
   const mayTake = d => iWork() && d > S.today && S.cfg.self_serve && isPosted(d);
 
-  return `<div class="board"><div class="in"><p class="when">${longDay(S.today)}, ${t12(S.now.slice(11))}</p><h1>On duty now</h1>${chief && S.chief !== S.me.id ? `<div class="chief">${smsBtn(chief, CHIEF_WORDS + ' ', 'Chief?', HELMET)}</div>` : ''}
+  return `<div class="board"><div class="in"><p class="when">${longDay(S.today)}, ${t12(S.now.slice(11))}</p><h1>On duty now</h1>${chief && S.chief !== S.me.id ? `<div class="chief"><button data-do="chief">${HELMET}Chief?</button></div>` : ''}
     ${stale && S.today > S.lastDay ? '<p class="none">This saved copy is too old to say. Connect to see who is on.</p>' : on.length ? `<div class="crews">${byShift(on).map(r => crewCard(shiftOf(r[0].shift), r, at(r[0].date))).join('')}</div>` : `<p class="none">No one is scheduled right now.</p>`}
     ${next.length && !on.length ? `<p class="when" style="margin-top:10px">Next: ${next[0].date === S.today ? 'today' : shortDay(next[0].date)} at ${t12(next[0].start)}, ${esc(label(shiftOf(next[0].shift)))}: ${esc(list(next.map(r => person(r.member).name)))}</p>` : ''}
   </div></div>
@@ -488,6 +508,13 @@ function inviteDialog(m, r) {
 
 const act = {
   paste() { open('Paste a schedule', `<form data-form="read" class="form"><label>Schedule<textarea id="ptext" name="text" rows="10" required placeholder="January 2027&#10;1 Aaron, Kurt, Dave B&#10;2 Nina, Matt (Day), Ian (Night)&#10;Event 5 18:00 Training"></textarea></label>${foot('Check it')}</form>`); },
+  chief() {
+    note = {kind: 'question', sunday: sundays()[0]};
+    open(`Email ${esc(person(S.chief).name)}`, `<div data-form="chief" class="form"><fieldset><legend>What's it about?</legend>${Object.entries(CHIEF_KINDS).map(([k, w]) => `<label class="check"><input type="radio" name="kind" id="ck-${k}" value="${k}"${k === note.kind ? ' checked' : ''}>${w}</label>`).join('')}</fieldset><div id="chiefform" class="form"></div><div class="row"><button type="button" data-do="close">Cancel</button></div></div>`);
+    chiefForm();
+  },
+  sentemail() { setTimeout(() => dlg.close(), 400); },
+  showemail() { const m = chiefEmail(); open('Opens in your email app', `<p style="margin-bottom:10px">In the tryout nothing is sent. The real calendar opens your email app with this ready to send.</p><div class="msg"><b>To ${esc(person(S.chief).name)}</b><p>${esc(m.subject)}</p><p class="copy" style="white-space:pre-line">${esc(m.body)}</p></div><div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`); },
   showtext(b) { open('Opens in Messages', `<p style="margin-bottom:10px">In the tryout nothing is sent. The real calendar opens Messages with this ready to send.</p><div class="msg"><b>To ${esc(person(+b.id).name)}</b><p class="copy">${esc(b.body)}</p></div><div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`); },
   ruling(b) { decide(S.trades.find(t => t.id === +b.id), !!b.ok); },
   async decide(b) { const r = await send('trade/decide', {id: +b.id, ok: !!b.ok}); if (r) afterTexts(r, b.ok ? 'Approved.' : 'Rejected.'); },
@@ -636,6 +663,8 @@ document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, go = f.querySelector('button:not([type=button])');
   go.disabled = true; try { await forms[f.dataset.form](Object.fromEntries(new FormData(f)), f); } catch (x) { const err = f.querySelector('.err'); if (err) err.textContent = x.message; else toast(x.message); } finally { go.disabled = false; }
 });
+// The email to the chief is rewritten as they type, so the link always holds what's on the screen.
+document.addEventListener('input', e => { const t = e.target; if (!t.closest('[data-form=chief]')) return; note[t.name] = t.value; if (t.name === 'kind') chiefForm(); const a = $('#chiefsend'); if (a) a.href = chiefLink(); });
 let dirty = false;                 // someone is typing in a form on the page itself
 document.addEventListener('input', e => {
   const t = e.target;

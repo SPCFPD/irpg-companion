@@ -164,7 +164,7 @@ function chiefSend(chief) {
 }
 // Meeting times to offer over the next five days: half hours in these hours, while the chief is on duty at the station
 // (not off duty, not at home overnight, not AID), that nothing on the calendars touches.
-const MEET = {from: '08:00', to: '17:00', length: 30, days: 5};
+const MEET = {from: '10:00', to: '15:00', length: 30, days: 5};
 const hhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 async function loadFree() {
   const mine = note, first = plus(S.today, 1), last = plus(S.today, MEET.days);

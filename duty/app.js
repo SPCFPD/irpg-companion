@@ -56,6 +56,9 @@ const admin = () => !!S.me.admin;
 const person = id => S.members.find(m => m.id === id) || {name: 'Someone', quals: []};
 const what = p => [p.position || p.quals.join(', '), p.section && p.section !== 'Active' ? p.section : ''].filter(Boolean).join(' · ');
 const shiftOf = id => S.shifts.find(s => s.id === id);
+// "AID" in a shift's note means available in district: not in the office, but will respond to calls.
+const isAid = r => /\bAID\b/.test(r.note || '') || /^\s*aid\s*$/i.test(r.note || '');
+const noteWords = r => isAid(r) ? r.note.trim().replace(/\baid\b/i, 'AID, available in district') : r.note;
 // Overnight blocks are covered from home, so their location isn't the station.
 const place = s => mins(s.end) < mins(s.start) ? 'Home' : s.station;
 const label = s => [s.name, place(s)].filter(Boolean).join(', ');
@@ -159,7 +162,8 @@ function chiefSend(chief) {
   if (!ways.length) return `<p>${esc(chief.name)} has no phone number or email address on the roster. An administrator can add them under People.</p>`;
   return `<div class="${ways.length > 1 ? 'two' : 'form'}">${ways.join('')}</div><p class="soft small">Your ${list([chief.phone && 'Messages', chief.email && 'email'].filter(Boolean)).replace(' and ', ' or ')} app opens with this written to ${esc(chief.name)}. Tap send there.</p>`;
 }
-// Meeting times to offer: half hours in these hours over the next five days that nothing on the Chief Calendar touches.
+// Meeting times to offer over the next five days: half hours in these hours, while the chief is on duty at the station
+// (not off duty, not at home overnight, not AID), that nothing on the calendars touches.
 const MEET = {from: '08:00', to: '17:00', length: 30, days: 5};
 const hhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 async function loadFree() {
@@ -175,10 +179,13 @@ async function loadFree() {
     }
     // Meetings and trainings on the duty calendar too. One with no end time is taken to last two hours.
     for (const e of S.events) if (e.start) { const a = mins(e.start), b = e.end ? mins(e.end) : a + 120; block(e.date, a, b > a ? b : 1440); }
-    mine.free = {};
+    const shifts = S.ahead.filter(r => r.member === S.chief), office = shifts.filter(r => !isAid(r) && place(shiftOf(r.shift)) !== 'Home');
+    mine.free = {}; mine.why = {};
     for (let d = first; d <= last; d = plus(d, 1)) {
       mine.free[d] = [];
-      for (let t = mins(MEET.from); t + MEET.length <= mins(MEET.to); t += MEET.length) if (!taken.some(([x, a, b]) => x === d && a < t + MEET.length && b > t)) mine.free[d].push(hhmm(t));
+      for (let t = mins(MEET.from); t + MEET.length <= mins(MEET.to); t += MEET.length) if (office.some(r => r.date === d && mins(r.start) <= t && mins(r.end) >= t + MEET.length) && !taken.some(([x, a, b]) => x === d && a < t + MEET.length && b > t)) mine.free[d].push(hhmm(t));
+      const on = shifts.filter(r => r.date === d);
+      if (!mine.free[d].length) mine.why[d] = office.some(r => r.date === d) ? ['Busy', 'nothing free'] : on.some(isAid) ? ['AID', 'available in district, not in the office'] : !isPosted(d) ? ['Not set', 'schedule not posted yet'] : ['Off', 'not at the station'];
     }
     mine.day = Object.keys(mine.free).find(d => mine.free[d].length);
   } catch { mine.failed = true; }
@@ -187,10 +194,11 @@ async function loadFree() {
 function meetTimes() {
   if (note.failed) return '<p>The chief\'s free times couldn\'t be loaded. Say in your message when you can meet.</p>';
   if (!note.free) return '<p class="soft">Checking the Chief Calendar…</p>';
-  if (!note.day) return `<p>Nothing is free on the Chief Calendar in the next ${MEET.days} days. Say in your message when you can meet.</p>`;
-  return `<fieldset><legend>Free times, next ${MEET.days} days</legend><div class="slots days">${Object.entries(note.free).map(([d, t]) => `<button type="button" id="md${d}" data-do="meetday" data-d="${d}" aria-pressed="${d === note.day}"${t.length ? '' : ' disabled'} aria-label="${longDay(d)}${t.length ? '' : ', nothing free'}">${fmt(d, {weekday: 'short'})}<b>${+d.slice(8)}</b></button>`).join('')}</div>
-    <p class="soft small">${longDay(note.day)}</p><div class="slots">${note.free[note.day].map(t => `<button type="button" id="mt${t}" data-do="meettime" data-t="${t}" aria-pressed="${note.date === note.day && note.time === t}">${t12(t)}</button>`).join('')}</div>
-    <p class="soft small">${note.time ? `You picked ${shortDay(note.date)} at ${t12(note.time)}.` : 'None of these work? Leave them blank and say when in your message.'}</p></fieldset>`;
+  const none = Object.values(note.why).map(x => x[0]);
+  return `<fieldset><legend>Free times, next ${MEET.days} days</legend><div class="slots days">${Object.entries(note.free).map(([d, t]) => `<button type="button" id="md${d}" data-do="meetday" data-d="${d}" aria-pressed="${d === note.day}"${t.length ? '' : ' disabled'} aria-label="${longDay(d)}${t.length ? '' : ', ' + note.why[d][1]}">${fmt(d, {weekday: 'short'})}<b>${+d.slice(8)}</b>${t.length ? '' : `<small>${note.why[d][0]}</small>`}</button>`).join('')}</div>
+    ${none.includes('AID') ? '<p class="soft small">AID means available in district: out of the office, but responding to calls.</p>' : ''}
+    ${!note.day ? `<p>${esc(person(S.chief).name)} has no free time at the station in the next ${MEET.days} days. Say in your message when you can meet.</p></fieldset>` : `<p class="soft small">${longDay(note.day)}</p><div class="slots">${note.free[note.day].map(t => `<button type="button" id="mt${t}" data-do="meettime" data-t="${t}" aria-pressed="${note.date === note.day && note.time === t}">${t12(t)}</button>`).join('')}</div>
+    <p class="soft small">${note.time ? `You picked ${shortDay(note.date)} at ${t12(note.time)}.` : 'None of these work? Leave them blank and say when in your message.'}</p></fieldset>`}`;
 }
 const redoChief = id => { chiefForm(); document.getElementById(id)?.focus({preventScroll: true}); };
 function chiefForm() {
@@ -206,7 +214,7 @@ function crewCard(s, rows, nowAt) {
   const [a, b] = span(s.start, s.end), pct = nowAt == null ? null : Math.min(100, Math.max(0, (nowAt - a) / (b - a) * 100));
   return `<section><h2>${esc(label(s))}</h2><p class="t">${hours(s)}</p>${pct == null ? '' : `<div class="bar" role="img" aria-label="${Math.round(pct)} percent of the shift has passed"><i style="width:${pct}%"></i></div>`}
     <ul class="names">${rows.map(r => { const p = person(r.member), odd = r.start !== s.start || r.end !== s.end;
-      return `<li><div><strong>${esc(p.name)}</strong>${esc([p.call, what(p), odd ? hours(r) : ''].filter(Boolean).join(' · '))}</div>${phone(p.phone, p.name)}</li>`; }).join('')}</ul></section>`;
+      return `<li><div><strong>${esc(p.name)}</strong>${esc([p.call, what(p), odd ? hours(r) : '', isAid(r) ? 'AID, available in district' : ''].filter(Boolean).join(' · '))}</div>${phone(p.phone, p.name)}</li>`; }).join('')}</ul></section>`;
 }
 const byShift = rows => { const m = new Map(); for (const r of rows) { const k = r.date + '|' + r.shift; m.set(k, [...(m.get(k) || []), r]); } return [...m.values()]; };
 
@@ -255,7 +263,7 @@ const shiftWords = g => g.length > 1 && wholeDay(g) ? `24 hours from ${t12(g[0].
 function lookWords(r) {
   const s = shiftOf(r.shift), group = byDay(looked.all.filter(x => x.date === r.date && shiftOf(x.shift).station === s.station)).flat();
   const of = id => group.filter(x => x.member === id), split = [...new Set(group.map(x => x.member))].some(id => !wholeDay(of(id)));
-  return esc(place(s)) + (!split ? '' : wholeDay(of(r.member)) ? ', 24 hours' : `, ${esc(s.name)} only, ${hours(r)}`);
+  return esc(isAid(r) && place(s) !== 'Home' ? 'AID, available in district' : place(s)) + (!split ? '' : wholeDay(of(r.member)) ? ', 24 hours' : `, ${esc(s.name)} only, ${hours(r)}`);
 }
 function mineRow(rows) {
   const d = rows[0].date, asked = S.trades.filter(t => t.member === S.me.id && t.parts.some(p => rows.some(r => r.id === p.id))), left = rows.filter(r => !asked.some(t => t.parts.some(p => p.id === r.id)));
@@ -327,7 +335,7 @@ function dayPanel(d) {
     const crew = rows.filter(r => r.shift === s.id), g = S.gaps[d + '|' + s.id], mine = crew.some(r => r.member === S.me.id);
     const take = !a && iWork() && g && !mine && posted && d > S.today && S.cfg.self_serve;
     return `<div class="shift"><header><h3>${esc(s.name)}</h3>${g ? `<span class="tag">${esc(gapText(g))}</span>` : ''}</header><p class="soft">${place(s) ? esc(place(s)) + ', ' : ''}${hours(s)}. ${plural(s.need, 'person', 'people')} needed${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</p>
-      <ul class="lines">${crew.map(r => { const p = person(r.member); return `<li><div><b>${named(p)}</b>${me(p.id)}<br><span class="soft small">${esc([what(p), r.start !== s.start || r.end !== s.end ? hours(r) : '', r.note].filter(Boolean).join(' · '))}</span></div>
+      <ul class="lines">${crew.map(r => { const p = person(r.member); return `<li><div><b>${named(p)}</b>${me(p.id)}<br><span class="soft small">${esc([what(p), r.start !== s.start || r.end !== s.end ? hours(r) : '', noteWords(r)].filter(Boolean).join(' · '))}</span></div>
         ${a ? `<button data-do="edit" data-id="${r.id}">Edit</button>` : p.id === S.me.id ? '' : phone(p.phone, p.name)}</li>`; }).join('')}</ul>
       ${a ? `<button data-do="add" data-shift="${s.id}" data-only="1">Add to ${esc(s.name)} only</button>` : take ? `<button data-do="pickup" data-ids="${s.id}">Take ${esc(s.name)} only</button>` : ''}</div>`;
   };

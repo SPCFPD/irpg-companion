@@ -153,15 +153,21 @@ function chiefEmail() {
     meeting: [`Meeting request from ${who}`, `Chief, I would like to request a meeting.${when ? `\n\nWhen: ${when}` : ''}`]}[note.kind];
   return {subject, lead, body: [lead, note.kind === 'meeting' && words ? `About: ${words}` : words, [S.me.name, person(S.me.id).phone].filter(Boolean).join('\n')].filter(Boolean).join('\n\n').replace(/(\nWhen: .*)\n\nAbout: /, '$1\nAbout: ')};
 }
-// Most email apps keep ordinary line breaks. Some read the message as a web page, where those become spaces: for them, on that
-// phone only, the breaks go as <br>. Apps of the first kind would show the <br> itself, so it can't be used for everyone.
-const mailBody = t => store.get('mailhtml') ? t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>') : t.replace(/\n/g, '\r\n');
-const chiefLink = () => { const m = chiefEmail(); return `mailto:${encodeURIComponent(person(S.chief).email || '').replace('%40', '@')}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(mailBody(m.body))}`; };
+// Most email apps keep the line breaks in a link like this. Some turn every kind of break into a space and show <br> as text, so
+// on those phones (a box they tick once) the email opens without the message, which is copied for them to paste.
+const pastes = () => !!store.get('mailhtml');
+const chiefLink = () => { const m = chiefEmail(); return `mailto:${encodeURIComponent(person(S.chief).email || '').replace('%40', '@')}?subject=${encodeURIComponent(m.subject)}${pastes() ? '' : `&body=${encodeURIComponent(m.body.replace(/\n/g, '\r\n'))}`}`; };
+// Copies at once, before the email app takes over the screen.
+function copyNow(text) {
+  const t = document.createElement('textarea'); t.value = text; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; dlg.append(t);
+  t.focus({preventScroll: true}); t.setSelectionRange(0, text.length); let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove();
+  if (!ok) navigator.clipboard?.writeText(text).catch(() => {});
+}
 function chiefSend(chief) {
   if (window.DUTY_API) return '<div class="two"><button type="button" class="main" data-do="showchief" data-how="text">Text</button><button type="button" class="main" data-do="showchief" data-how="email">Email</button></div>';
-  const ways = [chief.phone && `<a class="btn main" id="chieftext" data-do="sentchief" href="${esc(smsLink(chief, chiefEmail().body))}">Text</a>`, chief.email && `<a class="btn main" id="chiefmail" data-do="sentchief" href="${esc(chiefLink())}">Email</a>`].filter(Boolean);
+  const ways = [chief.phone && `<a class="btn main" id="chieftext" data-do="sentchief" href="${esc(smsLink(chief, chiefEmail().body))}">Text</a>`, chief.email && `<a class="btn main" id="chiefmail" data-do="sentchief" href="${esc(chiefLink())}">${pastes() ? 'Copy and email' : 'Email'}</a>`].filter(Boolean);
   if (!ways.length) return `<p>${esc(chief.name)} has no phone number or email address on the roster. An administrator can add them under People.</p>`;
-  return `<div class="${ways.length > 1 ? 'two' : 'form'}">${ways.join('')}</div><p class="soft small">Your ${list([chief.phone && 'Messages', chief.email && 'email'].filter(Boolean)).replace(' and ', ' or ')} app opens with this written to ${esc(chief.name)}. Tap send there.</p>${chief.email ? `<label class="check"><input type="checkbox" id="mailhtml"${store.get('mailhtml') ? ' checked' : ''}>My email app puts it all on one line</label><p class="soft small">Tick this once if your emails lose their line breaks. Untick it if you see &lt;br&gt; in them.</p>` : ''}`;
+  return `<div class="${ways.length > 1 ? 'two' : 'form'}">${ways.join('')}</div>${chief.phone || !pastes() ? `<p class="soft small">Your ${list([chief.phone && 'Messages', chief.email && !pastes() && 'email'].filter(Boolean)).replace(' and ', ' or ')} app opens with this written to ${esc(chief.name)}. Tap send there.</p>` : ''}${chief.email ? `<label class="check"><input type="checkbox" id="mailhtml"${pastes() ? ' checked' : ''}>My email app puts it all on one line</label>${pastes() ? '<p><b>Copy and email</b> copies your message and opens an email to the chief. Press and hold in the empty message, then tap Paste.</p>' : ''}` : ''}`;
 }
 // Meeting times to offer over the next five days: half hours in these hours, while the chief is on duty at the station
 // (not off duty, not at home overnight, not AID), that nothing on the calendars touches.
@@ -565,7 +571,7 @@ const act = {
   },
   meetday(b) { note.day = b.d; redoChief('md' + b.d); },
   meettime(b) { const off = note.date === note.day && note.time === b.t; note.date = off ? '' : note.day; note.time = off ? '' : b.t; redoChief('mt' + b.t); },
-  sentchief() { setTimeout(() => dlg.close(), 400); },
+  sentchief(b, el) { if (el.id === 'chiefmail' && pastes()) copyNow(chiefEmail().body); setTimeout(() => dlg.close(), 400); },
   showchief(b) { const m = chiefEmail(), text = b.how === 'text', app = text ? 'Messages' : 'your email app'; open(`Opens in ${app}`, `<p style="margin-bottom:10px">In the tryout nothing is sent. The real calendar opens ${app} with this ready to send.</p><div class="msg"><b>To ${esc(person(S.chief).name)}</b>${text ? '' : `<p>${esc(m.subject)}</p>`}<p class="copy" style="white-space:pre-line">${esc(text ? chiefEmail().body : m.body)}</p></div><div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`); },
   showtext(b) { open('Opens in Messages', `<p style="margin-bottom:10px">In the tryout nothing is sent. The real calendar opens Messages with this ready to send.</p><div class="msg"><b>To ${esc(person(+b.id).name)}</b><p class="copy">${esc(b.body)}</p></div><div class="row" style="margin-top:16px"><button data-do="close">Done</button></div>`); },
   ruling(b) { decide(S.trades.find(t => t.id === +b.id), !!b.ok); },
@@ -716,7 +722,7 @@ document.addEventListener('submit', async e => {
   go.disabled = true; try { await forms[f.dataset.form](Object.fromEntries(new FormData(f)), f); } catch (x) { const err = f.querySelector('.err'); if (err) err.textContent = x.message; else toast(x.message); } finally { go.disabled = false; }
 });
 // The message to the chief is rewritten as they type, so both links always hold what's on the screen.
-document.addEventListener('input', e => { const t = e.target; if (!t.closest('[data-form=chief]')) return; if (t.id === 'mailhtml') store.set('mailhtml', t.checked || null); else note[t.name] = t.value; if (t.name === 'kind') { chiefForm(); if (note.kind === 'meeting' && !note.free) loadFree(); } const a = $('#chieftext'), b = $('#chiefmail'); if (a) a.href = smsLink(person(S.chief), chiefEmail().body); if (b) b.href = chiefLink(); });
+document.addEventListener('input', e => { const t = e.target; if (!t.closest('[data-form=chief]')) return; if (t.id === 'mailhtml') { store.set('mailhtml', t.checked || null); chiefForm(); $('#mailhtml').focus({preventScroll: true}); } else note[t.name] = t.value; if (t.name === 'kind') { chiefForm(); if (note.kind === 'meeting' && !note.free) loadFree(); } const a = $('#chieftext'), b = $('#chiefmail'); if (a) a.href = smsLink(person(S.chief), chiefEmail().body); if (b) b.href = chiefLink(); });
 let dirty = false;                 // someone is typing in a form on the page itself
 document.addEventListener('input', e => {
   const t = e.target;

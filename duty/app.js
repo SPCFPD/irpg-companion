@@ -46,7 +46,7 @@ const api = (method, path, body) => (window.DUTY_API || http)(method, path, asMe
 let S = null, stale = null, month = null, day = null, busy = false;
 let looked = null;                 // answer to "who's on at another time"
 let forMember = null, markMode = null, markMonth = null, draft = null;
-let find = '';
+let find = '', only = '';          // People: the search words, and the certification being shown
 let sugg = [], ticks = {}, needOnly = false;   // the schedule builder: suggested crews, changed ticks, and its filter
 let decision = null;               // a change opened from the chief's text
 const readLink = () => { const m = location.hash.match(/^#(approve|reject)-(\w+)$/); if (m) { decision = {ok: m[1] === 'approve', code: m[2]}; history.replaceState(null, '', location.pathname); } };
@@ -431,13 +431,18 @@ function daysView() {
 }
 
 /* ---- people */
+// Someone with several certifications is in every list that applies, whatever colour their name has.
+const holds = (p, any) => p.quals.includes('Dual certified') || p.quals.some(q => any.includes(q));
+const CERTS = {fire: ['Firefighter', p => holds(p, FIRE)], med: ['EMT or paramedic', p => holds(p, MED)], officer: ['Officer', p => p.quals.includes('Officer')], dual: ['Fire and medical', p => holds(p, FIRE) && holds(p, MED)]};
+const listed = m => m.active || admin();
+const certButtons = () => Object.entries(CERTS).map(([k, [name, fits]]) => `<button type="button" id="cert-${k}" class="${k}" data-do="cert" data-k="${k}" aria-pressed="${only === k}">${name} <span>${S.members.filter(m => listed(m) && fits(m)).length}</span></button>`).join('');
 function peopleView() {
   return `<div class="in"><div class="mhead"><h1>People</h1>${admin() ? '<button class="main" data-do="member">Add person</button>' : ''}</div>
-    <label>Search by name, call number, role or section<input id="find" type="search" value="${esc(find)}" autocomplete="off"></label><p class="key"><span class="fire">Firefighter</span><span class="med">EMT or paramedic</span><span class="officer">Officer</span><span class="dual">Fire and medical</span></p><ul class="lines" id="plist" style="margin-top:14px">${peopleRows()}</ul></div>`;
+    <label>Search by name, call number, role or section<input id="find" type="search" value="${esc(find)}" autocomplete="off"></label><div class="chips certs" role="group" aria-label="Show only">${certButtons()}</div><ul class="lines" id="plist" style="margin-top:14px">${peopleRows()}</ul></div>`;
 }
 function peopleRows() {
   const q = find.trim().toLowerCase();
-  const rows = S.members.filter(m => (m.active || admin()) && (!q || [m.name, m.call, m.position, m.section, m.station, ...m.quals].join(' ').toLowerCase().includes(q))).sort((a, b) => b.active - a.active || S.groups.indexOf(a.section) - S.groups.indexOf(b.section) || (a.call || '~').localeCompare(b.call || '~', 'en', {numeric: true}));
+  const rows = S.members.filter(m => listed(m) && (!only || CERTS[only][1](m)) && (!q || [m.name, m.call, m.position, m.section, m.station, ...m.quals].join(' ').toLowerCase().includes(q))).sort((a, b) => b.active - a.active || S.groups.indexOf(a.section) - S.groups.indexOf(b.section) || (a.call || '~').localeCompare(b.call || '~', 'en', {numeric: true}));
   const head = m => m.active ? m.section : 'Off the roster';
   return rows.map((m, i) => `${!i || head(m) !== head(rows[i - 1]) ? `<li><h2>${esc(head(m))}</h2></li>` : ''}<li><div><b class="${kindInPeople(m)}">${esc(m.call)} ${esc(m.name)}</b>${me(m.id)} <span class="soft">${[m.quals.includes('Officer') ? 'Officer' : '', m.id === S.chief ? 'Chief' : '', m.admin ? 'Administrator' : ''].filter(Boolean).join(', ')}</span><br><span class="soft">${esc([m.position || m.quals.join(', '), m.station].filter(Boolean).join(' · ')) || 'No roles listed'}${m.active && !m.duty ? '<br>Not on the duty schedule' : ''}</span>${m.email ? `<br><a class="small" href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : ''}
     ${admin() ? `<br><span class="soft small">${!m.active ? 'Off the roster' : m.joined ? 'Signs in as ' + esc(m.login) : m.invited ? 'Has a link, not signed in yet' : 'No password yet'}</span>` : ''}</div>${phone(m.phone, m.name)}${admin() ? `<button data-do="member" data-id="${m.id}">Edit</button>` : ''}</li>`).join('') || '<li>No one matches that.</li>';
@@ -640,6 +645,7 @@ const act = {
     }
     keepDraft(); draw();
   },
+  cert(b) { only = only === b.k ? '' : b.k; $('.certs').innerHTML = certButtons(); $('#plist').innerHTML = peopleRows(); $('#cert-' + b.k).focus({preventScroll: true}); },
   'mark-mode'(b) { markMode = b.k; draw(); },
   async 'mark-month'(b) { markMonth = addMonth(markMonth, +b.n); draft = null; if (forMember) { month = markMonth; await load(); } else draw(); },
   async submit(b, el) {

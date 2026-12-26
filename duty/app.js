@@ -77,6 +77,37 @@ const gapText = g => [g.short ? `${g.short} open` : '', ...g.missing.map(q => 'n
 function toast(t) { $('#toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').textContent = '', 4500); }
 
 let cc = null;                     // the Chief Calendar, in chief.js
+/* ---- payroll time card: the server makes the workbook, and only administrators can ask for it */
+let pay = null, payMonth = '';
+async function loadPay() { try { pay = await api('GET', 'payroll'); } catch (e) { pay = {problem: e.status === 404 ? 'This needs the newest version on the server. Run ~/update_calendar.sh there.' : e.message}; } }
+const money = n => n.toLocaleString('en-US', {style: 'currency', currency: 'USD'});
+const payFile = m => { const f = pay.files.find(x => x.month === m); return new File([Uint8Array.from(atob(f.data), c => c.charCodeAt(0))], f.name, {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); };
+function saveFile(file) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+function paySection() {
+  const head = '<section class="sect" id="pay"><h2>Payroll time card</h2>';
+  if (!pay) return head + '<p class="soft">Loading…</p></section>';
+  if (pay.problem) return `${head}<p>${esc(pay.problem)}</p></section>`;
+  if (!pay.months.length) return `${head}<p class="soft">Post a month's schedule first. The time card counts posted shifts.</p></section>`;
+  if (!pay.months.includes(payMonth)) payMonth = pay.months.find(m => m <= S.today.slice(0, 7)) || pay.months[0];
+  const f = pay.files.find(x => x.month === payMonth), other = pay.files.filter(x => x !== f);
+  return `${head}<p class="soft" style="margin-bottom:12px">Makes the monthly Excel time card, with shifts counted from the duty calendar.</p>
+    <div class="paybar"><label>Month<select id="paymonth">${pay.months.map(m => `<option value="${m}"${m === payMonth ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select></label><button class="${f ? '' : 'main'}" data-do="pay">${f ? 'Make it again' : 'Create time card'}</button></div>
+    ${f ? `<div class="payfile"><p><b>${esc(f.name)}</b><br><span class="soft small">Made ${shortDay(f.at.slice(0, 10))} at ${t12(f.at.slice(11, 16))}${f.by ? ' by ' + esc(f.by) : ''}. Non-salaried total ${money(f.total)}.</span></p>
+      ${f.changed ? '<p class="paywarn"><b>The schedule has changed since this was made.</b> Make it again before you send it.</p>' : ''}
+      <div class="row"><button class="main" data-do="pay-send" data-m="${f.month}">Send Email</button><button data-do="pay-open" data-m="${f.month}">Download</button><button class="warn" data-do="pay-ask" data-m="${f.month}">Delete</button></div>
+      ${f.notes.length ? `<p style="margin-top:12px"><b>Check before you send</b></p><ul class="paynotes">${f.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+    ${other.length ? `<p class="soft small" style="margin-top:12px">Also saved: ${list(other.map(x => monthName(x.month)))}. Choose the month to see it.</p>` : ''}</section>`;
+}
+function payForm() {
+  const u = pay.setup, last = pay.files.find(f => f.month === payMonth)?.inputs, crew = last?.fuels || (pay.files[0]?.inputs.fuels || u.fuels_rates.map(rate => ({name: '', call: '', rate}))).map(f => ({...f, hours: null}));
+  const staff = Object.keys(u.staff), n = (id, name, v, words, step = '0.01') => `<label>${words}<input id="${id}" name="${name}" type="number" inputmode="decimal" min="0" step="${step}" value="${v ?? ''}"></label>`;
+  open(`Time card for ${monthName(payMonth)}`, `<form data-form="pay" class="form"><p>Volunteer shifts and salaried duty days come from the duty calendar. These don't, so enter them here.</p>
+    ${staff.map(i => n('ps' + i, 'shifts-' + i, last?.staff[i], `${esc(person(+i).name)}'s shifts this month`, '0.5')).join('')}
+    <fieldset><legend>Fuels crew</legend>${crew.map((f, i) => `<div class="crew"><label>Name<input id="pf${i}" name="fname" maxlength="60" value="${esc(f.name)}" autocomplete="off" placeholder="Last, First"></label><label>Call #<input id="pk${i}" name="fcall" maxlength="12" value="${esc(f.call)}" autocomplete="off"></label>${n('ph' + i, 'fhours', f.hours, 'Hours', '0.25')}${n('pr' + i, 'frate', f.rate, 'Rate, $')}</div>`).join('')}</fieldset>
+    <details><summary>Pay rates and salaried people</summary><div class="form" style="margin-top:12px">${n('pv', 'volunteer_rate', u.volunteer_rate, 'Volunteers, $ per full shift')}${staff.map(i => n('pt' + i, 'rate-' + i, u.staff[i], `${esc(person(+i).name)}, $ per shift`)).join('')}
+      <fieldset><legend>Salaried</legend>${S.members.filter(m => m.active && m.duty || u.salaried.includes(m.id)).filter(m => !u.staff[m.id]).map(m => `<label class="check"><input type="checkbox" id="pc${m.id}" name="salaried" value="${m.id}"${u.salaried.includes(m.id) ? ' checked' : ''}>${esc(m.name)}</label>`).join('')}</fieldset></div></details>
+    ${foot('Create time card')}</form>`);
+}
 async function load(quiet) {
   try {
     const next = await api('GET', 'state', month ? {month} : null);
@@ -99,6 +130,7 @@ async function load(quiet) {
     if (!quiet) toast(e.message);
   }
   if (view() === 'chief') await cc.fetch();
+  if (view() === 'manage' && S.me.admin && !stale) await loadPay();
   draw();
   if (decision) { const l = decision, t = S.trades.find(t => t.code === l.code); decision = null; !S.boss && S.me.id !== S.chief ? toast('Only the chief or an administrator can answer that.') : !t ? toast('That change has already been settled or withdrawn.') : S.me.admin || S.me.id === S.chief ? decide(t, l.ok) : toast('Switch to Administrator to answer that.'); }
 }
@@ -452,6 +484,7 @@ function peopleRows() {
 function manageView() {
   return `<div class="in"><div class="mhead"><h1>Manage</h1></div><div class="cols"><div>
     <section class="sect" style="padding-top:4px"><div class="row"><h2 style="flex:1">Shifts</h2><button data-do="shift">Add shift</button></div><ul class="lines">${S.shifts.filter(s => s.active).map(s => `<li><div><b>${esc(label(s))}</b><br><span class="soft">${hours(s)}, ${s.days.length === 7 ? 'every day' : s.days.map(d => 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d]).join(', ')}. ${plural(s.need, 'person', 'people')}${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</span></div><button data-do="shift" data-id="${s.id}">Edit</button></li>`).join('') || '<li>Add a shift so people can submit days for it.</li>'}</ul></section>
+    ${paySection()}
     <section class="sect"><h2>Paste a schedule</h2><p class="soft" style="margin-bottom:12px">Load a month that was made somewhere else. You check it before anything is saved.</p><button data-do="paste">Paste a schedule</button></section>
     <section class="sect"><h2>History</h2><p class="soft" style="margin-bottom:12px">Every change to the schedule and roster, and who made it.</p><button data-do="log">See history</button></section>
     <section class="sect"><h2>Texts</h2><p class="soft" style="margin-bottom:12px">${S.autotext ? 'The server sends coverage texts by itself.' : "Coverage texts open in each person's own Messages app, ready to send. The server can send them by itself once it has a texting account; README.txt has the steps."}</p>${S.autotext ? '<button data-do="texts">See recent texts</button>' : ''}</section>
@@ -645,6 +678,16 @@ const act = {
     }
     keepDraft(); draw();
   },
+  pay() { payForm(); },
+  'pay-open'(b) { saveFile(payFile(b.m)); },
+  'pay-ask'(b) { ask('Delete this time card?', `The ${monthName(b.m)} file comes off this page. You can make it again.`, 'Delete', 'payroll/delete', {month: b.m}, 'Deleted', true); },
+  // A mailto link can't carry an attachment. A phone's share sheet can: it hands the file to the email app they pick.
+  'pay-send'(b) {
+    const file = payFile(b.m), title = `Time card, ${monthName(b.m)}`;
+    if (window.DUTY_API) return open('Send Email', `<p style="margin-bottom:16px">In the tryout nothing is sent. The real calendar hands <b>${esc(file.name)}</b> to your email app as an attachment.</p><div class="row"><button data-do="close">Done</button></div>`);
+    if (navigator.canShare?.({files: [file]})) return void navigator.share({files: [file], title}).catch(e => { if (e.name !== 'AbortError') byHand(file, title); });
+    byHand(file, title);
+  },
   cert(b) { only = only === b.k ? '' : b.k; $('.certs').innerHTML = certButtons(); $('#plist').innerHTML = peopleRows(); $('#cert-' + b.k).focus({preventScroll: true}); },
   'mark-mode'(b) { markMode = b.k; draw(); },
   async 'mark-month'(b) { markMonth = addMonth(markMonth, +b.n); draft = null; if (forMember) { month = markMonth; await load(); } else draw(); },
@@ -682,7 +725,7 @@ const act = {
       <div class="row" style="margin-top:22px;justify-content:space-between"><button data-do="signout">Sign out</button><button data-do="close">Done</button></div>`}`);
   },
   async calendar() { try { S.me.calendar = (await api('POST', 'calendar/link')).calendar; act.account(); } catch (e) { toast(e.message); } },
-  async signout() { try { await api('POST', 'logout'); } catch (e) { return toast(e.message); } dlg.close(); for (const k of Object.keys(localStorage)) if (k.startsWith('duty.')) localStorage.removeItem(k); S = null; draft = null; month = day = forMember = markMonth = null; cc.reset(); asMember = false; history.replaceState(null, '', location.pathname); signIn(); },
+  async signout() { try { await api('POST', 'logout'); } catch (e) { return toast(e.message); } dlg.close(); for (const k of Object.keys(localStorage)) if (k.startsWith('duty.')) localStorage.removeItem(k); S = null; pay = null; draft = null; month = day = forMember = markMonth = null; cc.reset(); asMember = false; history.replaceState(null, '', location.pathname); signIn(); },
 };
 
 const putOn = id => send('assign', {date: day, member: id, shifts: [...dlg.querySelectorAll('[name=blk]:checked')].map(x => +x.value)}, `${person(id).name} is on the schedule`);
@@ -693,7 +736,16 @@ async function send(path, body, done) {
   finally { busy = false; }
 }
 
+function byHand(file, title) {
+  saveFile(file);
+  open('Attach the file', `<p style="margin-bottom:16px">This device can't put the file into an email by itself. <b>${esc(file.name)}</b> is downloading now. Open the email, then attach it from your downloads.</p><div class="row"><a class="btn main" href="mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`The ${title.replace('Time card, ', '')} time card is attached.`)}">Open email</a><button data-do="close">Close</button></div>`);
+}
 const forms = {
+  async pay(f, el) {
+    const d = new FormData(el), all = k => d.getAll(k), pick = p => Object.fromEntries([...d].filter(([k]) => k.startsWith(p)).map(([k, v]) => [k.slice(p.length), v]));
+    await send('payroll', {month: payMonth, volunteer_rate: f.volunteer_rate, staff_rates: pick('rate-'), staff_shifts: pick('shifts-'), salaried: all('salaried'),
+      fuels: all('fname').map((name, i) => ({name, call: all('fcall')[i], hours: all('fhours')[i], rate: all('frate')[i]}))}, 'Time card ready');
+  },
   async login(f) { await api('POST', 'login', f); history.replaceState(null, '', location.pathname + (VIEWS[location.hash.slice(1)] ? location.hash : '')); await load(); },
   async join(f) { await api('POST', 'join', f); history.replaceState(null, '', location.pathname); await load(); },
   async look(f) {
@@ -723,12 +775,13 @@ document.addEventListener('input', e => { const t = e.target; if (!t.closest('[d
 let dirty = false;                 // someone is typing in a form on the page itself
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'paymonth') { payMonth = t.value; $('#pay').outerHTML = paySection(); }
   if (t.id === 'find') { find = t.value; $('#plist').innerHTML = peopleRows(); }
   else if (t.id === 'mmax' || t.id === 'mnote') { draft[t.id === 'mmax' ? 'max' : 'note'] = t.value; keepDraft(); $('#mstat').textContent = 'Not submitted yet.'; }
   else if (t.closest('#view form')) dirty = true;
 });
 document.addEventListener('change', async e => { if (e.target.id === 'needonly') { needOnly = e.target.checked; draw(); } if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
-addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); readLink(); if (!S) return; if (decision || ['build', 'chief'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
+addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); readLink(); if (!S) return; if (decision || ['build', 'chief', 'manage'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
 const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !document.activeElement?.matches('input,textarea,select')) load(true); };
 setInterval(refresh, 45000); document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh);
 

@@ -61,3 +61,7 @@
 .tg{height:max(480px,calc(100dvh - 290px))}}
 @media(min-width:760px) and (max-width:999px){.cc aside{display:block;margin-bottom:10px}.cc .mini{display:none}}
 #tabs a{line-height:1.15}@media(max-width:480px){#tabs a{font-size:13.5px}}
+/* The chief's duty status: words first, with a tint that isn't any entry's colour. */
+.cc .st{--s:light-dark(#d3efd9,#1d4a2b);--sb:light-dark(#157a35,#4fca74)}.cc .st.aid{--s:light-dark(#ffe6b0,#5a4210);--sb:light-dark(#a86400,#f0b13c)}.cc .st.off{--s:light-dark(#ececef,#322c2a);--sb:light-dark(#77737b,#8f8783)}
+.cc .cd .ev.st,.cc .th .ev.st{background:var(--s);color:var(--ink);font-weight:600}.cc .ag.st i{background:var(--sb)}
+@media(max-width:759px){.cc .cd .ev.st{padding-inline:1px;justify-content:center;font-size:12.5px}}

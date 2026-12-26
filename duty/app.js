@@ -733,7 +733,7 @@ const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !doc
 setInterval(refresh, 45000); document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh);
 
 window.Duty = {asMember(v) { asMember = v; }, reset() { S = null; draft = null; month = day = looked = forMember = markMonth = markMode = null; ticks = {}; dirty = false; cc.reset(); if (dlg.open) dlg.close(); return load(); }};
-cc = window.ChiefCal({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shortDay, list, plural, open, foot, toast, send, dlg, state: () => S, draw});
+cc = window.ChiefCal({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shortDay, list, plural, open, foot, toast, send, dlg, state: () => S, draw, isAid, isPosted, shiftWords, person});
 Object.assign(act, cc.act); Object.assign(forms, cc.forms);
 if (!window.DUTY_API) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

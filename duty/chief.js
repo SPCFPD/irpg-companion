@@ -1,7 +1,7 @@
 'use strict';
 /* The Chief Calendar: a small day, week and month calendar, separate from duty shifts.
    app.js passes in the helpers it shares, and puts these actions and forms with its own. */
-window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shortDay, list, plural, open, foot, toast, send, dlg, state, draw}) => {
+window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shortDay, list, plural, open, foot, toast, send, dlg, state, draw, isAid, isPosted, shiftWords, person}) => {
   const HOUR = 48, DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], NTH = ['first', 'second', 'third', 'fourth', 'fifth'];
   const phone = () => innerWidth < 760;
   let mode = null, at = null, rows = [], got = null, asked = 0, problem = '', mini = null, editing = null;
@@ -13,6 +13,18 @@ window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shor
   const ready = () => { at ||= today(); mode ||= store.get('cc.mode') || (phone() ? 'month' : 'week'); };
   const lastOf = e => plus(e.date, e.days - 1);
   const on = d => rows.filter(e => e.date <= d && lastOf(e) >= d);
+  /* The chief's duty status, read from the duty calendar each time this is drawn, so it is never saved here and can't go stale.
+     Others on the duty calendar that day but not the chief means Off. Nobody at all, or a month not posted, means no label. */
+  let past = [];                     // duty rows for months before this one, which the page doesn't normally hold
+  const STATUS = {on: 'On duty', aid: 'AID', off: 'Off'};
+  const crewOf = d => (d.slice(0, 7) < today().slice(0, 7) ? past : state().ahead).filter(r => r.date === d);
+  const shiftsOf = d => crewOf(d).filter(r => r.member === state().chief);
+  const status = d => { if (!state().chief || !crewOf(d).length) return ''; const g = shiftsOf(d); return !g.length ? 'off' : g.some(isAid) ? 'aid' : 'on'; };
+  const statusChip = d => { const s = status(d); return s ? `<button class="ev solid st ${s}" data-do="cc-status" data-d="${d}" aria-label="${longDay(d)}, chief: ${STATUS[s]}"><span>${STATUS[s]}</span></button>` : ''; };
+  async function fetchPast(from, to) {
+    const months = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7) && m < today().slice(0, 7); m = plus(m + '-28', 7).slice(0, 7)) if (isPosted(m)) months.push(m);
+    return (await Promise.all(months.map(m => api('GET', 'state', {month: m}).then(s => s.grid.filter(r => r.date.startsWith(m)))))).flat();
+  }
   const LOCK = '<svg class="lock" viewBox="0 0 12 14" width="10" height="12" role="img" aria-label="Private"><path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="6" width="10" height="7" rx="1.5" fill="currentColor"/></svg>';
   const kind = e => e.private ? (e.title === 'Busy' && !admin() ? ' busy' : ' priv') : '';
   const when = e => e.all_day ? 'All day' : `${t12(e.start)} to ${t12(e.end)}`;
@@ -22,9 +34,9 @@ window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shor
     ready();
     const d = shown(), want = {from: d[0], to: d.at(-1)}, mine = ++asked;
     try {
-      const r = await api('GET', 'chief', want);
+      const [r, p] = await Promise.all([api('GET', 'chief', want), fetchPast(want.from, want.to).catch(() => [])]);
       if (mine !== asked) return;
-      rows = r; got = want; problem = ''; store.set('cc.copy', {...want, rows});
+      rows = r; past = p; got = want; problem = ''; store.set('cc.copy', {...want, rows});
     } catch (e) {
       if (mine !== asked) return;
       const c = store.get('cc.copy'), fits = c && c.from <= want.from && c.to >= want.to;
@@ -52,10 +64,10 @@ window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shor
   function monthView() {
     const room = phone() ? 3 : 4;
     return `<div class="cm"><div class="cw">${DAYS.map(x => `<span>${x}</span>`).join('')}</div><div class="cg">${shown().map(d => { const e = on(d), fits = e.length > room ? room - 1 : room;
-      return `<div class="cd${d.slice(0, 7) === at.slice(0, 7) ? '' : ' out'}${d === at ? ' at' : ''}" data-do="cc-cell" data-d="${d}"><button class="n${d === today() ? ' now' : ''}" data-do="cc-num" data-d="${d}" aria-label="${longDay(d)}, ${plural(e.length, 'entry', 'entries')}">${+d.slice(8)}</button>${e.slice(0, fits).map(x => chip(x, d)).join('')}${e.length > fits ? `<button class="more" data-do="cc-num" data-d="${d}">+${e.length - fits}<i> more</i></button>` : ''}</div>`; }).join('')}</div></div>
+      return `<div class="cd${d.slice(0, 7) === at.slice(0, 7) ? '' : ' out'}${d === at ? ' at' : ''}" data-do="cc-cell" data-d="${d}"><button class="n${d === today() ? ' now' : ''}" data-do="cc-num" data-d="${d}" aria-label="${longDay(d)}, ${status(d) ? 'chief ' + STATUS[status(d)] + ', ' : ''}${plural(e.length, 'entry', 'entries')}">${+d.slice(8)}</button>${statusChip(d)}${e.slice(0, fits).map(x => chip(x, d)).join('')}${e.length > fits ? `<button class="more" data-do="cc-num" data-d="${d}">+${e.length - fits}<i> more</i></button>` : ''}</div>`; }).join('')}</div></div>
       ${phone() ? `<section class="agenda" id="ccagenda"><h2>${longDay(at)}</h2>${agenda(at)}</section>` : ''}`;
   }
-  const agenda = d => on(d).map(e => `<button class="ag${kind(e)}" data-do="cc-open" data-id="${e.id}" data-d="${e.date}"><i></i><span><b>${esc(e.title)}</b> ${e.private && !kind(e).includes('busy') ? LOCK : ''}<br>${when(e)}${e.place ? ', ' + esc(e.place) : ''}</span></button>`).join('') || '<p class="soft">Nothing on this day.</p>';
+  const agenda = d => (status(d) ? `<button class="ag st ${status(d)}" data-do="cc-status" data-d="${d}"><i></i><span><b>${STATUS[status(d)]}</b></span></button>` : '') + (on(d).map(e => `<button class="ag${kind(e)}" data-do="cc-open" data-id="${e.id}" data-d="${e.date}"><i></i><span><b>${esc(e.title)}</b> ${e.private && !kind(e).includes('busy') ? LOCK : ''}<br>${when(e)}${e.place ? ', ' + esc(e.place) : ''}</span></button>`).join('') || `<p class="soft"${status(d) ? ' style="padding-top:12px"' : ''}>${status(d) ? 'No other entries.' : 'Nothing on this day.'}</p>`);
 
   /* Entries that overlap sit side by side, sharing the width of their group. */
   function lanes(list) {
@@ -72,7 +84,7 @@ window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shor
   function timeView() {
     const days = shown(), now = mins(state().now.slice(11));
     return `<div class="tg" id="ccgrid" tabindex="0" aria-label="Hours of the day"><div class="ti" style="--n:${days.length}">
-      <div class="th"><span class="gut"></span>${days.map(d => `<div><button class="hd${d === today() ? ' now' : ''}" data-do="cc-jump" data-m="day" data-d="${d}" aria-label="${longDay(d)}"><small>${fmt(d, {weekday: 'short'})}</small><b>${+d.slice(8)}</b></button>${on(d).filter(e => e.all_day).map(e => chip(e, d)).join('')}</div>`).join('')}</div>
+      <div class="th"><span class="gut"></span>${days.map(d => `<div><button class="hd${d === today() ? ' now' : ''}" data-do="cc-jump" data-m="day" data-d="${d}" aria-label="${longDay(d)}"><small>${fmt(d, {weekday: 'short'})}</small><b>${+d.slice(8)}</b></button>${statusChip(d)}${on(d).filter(e => e.all_day).map(e => chip(e, d)).join('')}</div>`).join('')}</div>
       <div class="tb"><div class="gut">${Array.from({length: 23}, (_, i) => `<span style="top:${(i + 1) * HOUR}px">${t12(String(i + 1).padStart(2, '0') + ':00')}</span>`).join('')}</div>
         ${days.map(d => `<div class="tc${admin() ? ' can' : ''}" data-day="${d}">${d === today() ? `<div class="line" style="top:${now / 60 * HOUR}px"></div>` : ''}${lanes(on(d).filter(e => !e.all_day)).map(({e, a, b, lane, of}) => `<button class="tev${kind(e)}${b - a < 45 ? ' short' : ''}" data-do="cc-open" data-id="${e.id}" data-d="${e.date}" style="top:${a / 60 * HOUR}px;height:${(b - a) / 60 * HOUR - 2}px;left:${lane / of * 100}%;width:calc(${100 / of}% - 3px)"><b>${e.private && !kind(e).includes('busy') ? LOCK + ' ' : ''}${esc(e.title)}</b><span>${when(e)}${e.place ? ', ' + esc(e.place) : ''}</span></button>`).join('')}</div>`).join('')}</div></div></div>`;
   }
@@ -121,6 +133,10 @@ window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shor
       const span = e.days > 1 ? `${longDay(e.date)} to ${longDay(lastOf(e))}` : longDay(e.date);
       open(esc(e.title), `<div class="ccview"><p>${span}<br>${when(e)}</p>${e.repeat ? `<p class="soft">${esc(says(e))}</p>` : ''}${e.place ? `<p><b>Where</b><br>${esc(e.place)}</p>` : ''}${e.note ? `<p class="pre"><b>Note</b><br>${esc(e.note)}</p>` : ''}${e.private ? `<p class="soft">${admin() ? `${LOCK} Private. Members see only "Busy" at this time.` : 'The details are private.'}</p>` : ''}</div>
         <div class="row">${admin() ? `<button class="main" data-do="cc-edit" data-id="${e.id}" data-d="${e.date}">Edit</button><button class="warn" data-do="cc-ask" data-id="${e.id}" data-d="${e.date}">Delete</button>` : ''}<button data-do="close">Close</button></div>`);
+    },
+    'cc-status'(b) {
+      const s = status(b.d), g = shiftsOf(b.d), who = esc(person(state().chief).name);
+      open(STATUS[s], `<div class="ccview"><p>${longDay(b.d)}</p><p>${s === 'off' ? `${who} isn't on the duty calendar this day.` : `${who}: ${shiftWords(g)}`}</p>${s === 'aid' ? '<p>Available in district: out of the office, but responding to calls.</p>' : ''}<p class="soft">This comes from the duty calendar and changes with it.</p></div><div class="row"><button data-do="close">Close</button></div>`);
     },
     'cc-edit'(b) { form(find(b)); },
     'cc-ask'(b) {
@@ -195,5 +211,5 @@ window.ChiefCal = ({api, esc, store, D, iso, plus, t12, mins, fmt, longDay, shor
       if (await send('chief', body, 'Saved')) { at = f.date; await show(); }
     },
   };
-  return {view, after, act, forms, fetch: fetchRows, reset() { mode = at = got = kept = mini = null; rows = []; problem = ''; }};
+  return {view, after, act, forms, fetch: fetchRows, reset() { mode = at = got = kept = mini = null; rows = []; past = []; problem = ''; }};
 };

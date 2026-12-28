@@ -19,6 +19,7 @@ h1{font-size:23px;line-height:1.15;margin:0 0 10px}
 .bar{display:flex;flex-wrap:wrap;gap:8px}
 .bar select{flex:1 1 140px;min-height:46px;border-radius:8px;border:1.5px solid #ffffff80;background:var(--green);color:#fff;padding:0 10px}
 .bar button{background:transparent;color:#fff;border-color:#ffffff80}
+#xw{position:relative}#xm{position:absolute;right:0;top:calc(100% + 6px);z-index:7;width:max-content;min-width:200px;padding:6px;border:1.5px solid var(--ink);border-radius:10px;background:var(--bg);box-shadow:0 6px 20px #0006}#xm[hidden]{display:none}.bar #xm button{display:block;width:100%;text-align:left;border:0;color:var(--ink);background:none}.bar #xm button+button{border-top:1px solid var(--line);border-radius:0}
 main{padding:18px max(20px,env(safe-area-inset-right)) 60px max(20px,env(safe-area-inset-left))}
 .top{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;color:var(--soft);font-size:15px;margin-bottom:12px}
 .top label{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--ink)}
@@ -45,11 +46,11 @@ hr{grid-column:1/-1;width:100%;border:0;border-top:2px solid var(--ink);margin:4
 #del{color:light-dark(#a31515,#ff9d94)}
 dialog:not([open]){display:none}dialog{width:min(760px,calc(100vw - 16px));max-width:none;max-height:calc(100dvh - 16px);margin:auto;padding:16px;border:2px solid #111512;border-radius:12px;background:#fff;color:#111512;color-scheme:light}dialog::backdrop{background:#000c}dialog h2{font-size:21px;line-height:1.2;margin:0 0 10px}dialog p{margin:0 0 12px;font-size:16px}dialog .opts{margin-bottom:12px}dialog .opts button{background:#fff}dialog button{border-color:#111512}dialog .opts button.go,dialog .go{background:var(--yel);font-weight:750}
 #code{display:block;margin:0 auto 12px;width:min(100%,calc(100dvh - 300px));min-width:min(100%,280px);height:auto;image-rendering:pixelated}#code[hidden]{display:none}
-@media(max-width:700px){#form{grid-template-columns:repeat(2,minmax(0,1fr))}.f{grid-column:span min(2,var(--w))}.f.s{grid-column:span 1}header{position:static}}
-@media print{@page{margin:8mm}:root{color-scheme:light}body{font-size:8.5pt;line-height:1.2}header{position:static;background:none;color:#000;padding:0}h1{font-size:14pt;text-align:center;margin:0 0 6px}.bar,.top,#gps,.foot button,.noprint,.hint,dialog{display:none!important}main{padding:0;max-width:none}#form{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px 9px}.f{grid-column:span var(--w)!important}.f>label,.lab{margin:0}.f input,.f textarea{min-height:0;padding:1px 2px;border:0;border-bottom:1px solid #000;border-radius:0;background:none;font-size:9.5pt;line-height:1.2}.f textarea{height:auto!important;field-sizing:content}.opts{gap:3px 5px}.opts button{min-height:0;padding:1px 6px;border:1px solid #bbb;border-radius:4px;background:none}.opts button[aria-pressed=true]{border:2px solid #000;font-weight:800;box-shadow:none;background:none}.opts button[aria-pressed=true]::before{content:"✓ "}.foot{margin-top:8px}hr{margin:0}}
+@media(max-width:700px){#form{grid-template-columns:repeat(2,minmax(0,1fr))}.f{grid-column:span min(2,var(--w))}.f.s{grid-column:span 1}header{position:static;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:10px}h1{font-size:17px;margin-bottom:8px}h1 span,#new span{display:none}.bar{flex-wrap:nowrap}.bar select{flex:1 1 0;width:0}.bar button{padding:8px 12px;white-space:nowrap}main{padding-top:10px}.top{margin-bottom:6px}}
+@media print{@page{margin:8mm}:root{color-scheme:light}body{font-size:8.5pt;line-height:1.2}header{position:static;background:none;color:#000;padding:0}h1 span{display:inline}h1{font-size:14pt;text-align:center;margin:0 0 6px}.bar,.top,#gps,.foot button,.noprint,.hint,dialog{display:none!important}main{padding:0;max-width:none}#form{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px 9px}.f{grid-column:span var(--w)!important}.f>label,.lab{margin:0}.f input,.f textarea{min-height:0;padding:1px 2px;border:0;border-bottom:1px solid #000;border-radius:0;background:none;font-size:9.5pt;line-height:1.2}.f textarea{height:auto!important;field-sizing:content}.opts{gap:3px 5px}.opts button{min-height:0;padding:1px 6px;border:1px solid #bbb;border-radius:4px;background:none}.opts button[aria-pressed=true]{border:2px solid #000;font-weight:800;box-shadow:none;background:none}.opts button[aria-pressed=true]::before{content:"✓ "}.foot{margin-top:8px}hr{margin:0}}
 </style></head><body>
-<header><div><h1>PSICC initial attack size-up card and IC incident organizer</h1>
-<div class="bar"><select id="pick" aria-label="Open a saved card"></select><button id="new">New card</button><button id="hand">Hand off (QR)</button><button id="pdf">Export PDF</button><button id="pic">Export picture</button><button id="share">Share text</button><button id="print">Print</button></div></div></header>
+<header><div><h1>PSICC initial attack size-up card <span>and IC incident organizer</span></h1>
+<div class="bar"><select id="pick" aria-label="Open a saved card"></select><button id="new" aria-label="New card">New<span> card</span></button><div id="xw"><button id="xb" aria-expanded="false" aria-controls="xm">Export <span aria-hidden="true">&#9662;</span></button><div id="xm" hidden><button id="hand">Hand off by QR code</button><button id="pdf">PDF</button><button id="pic">Picture</button><button id="share">Text</button><button id="print">Print</button></div></div></div></div></header>
 <main><div class="top"><label><input type="checkbox" id="only">Show initial size-up fields only</label><span id="saved" role="status"></span></div>
 <div id="form"></div>
 <div class="foot"><strong>Bold denotes initial size-up info</strong><button id="del">Delete this card</button></div></main>
@@ -141,6 +142,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('.i');
  if(r.right>w-8)t.style.left=(w-8-r.right)+'px';
  const r2=t.getBoundingClientRect();if(r2.left<8)t.style.left=(8-r2.left+parseFloat(t.style.left))+'px'});
 addEventListener('keydown',e=>{if(e.key=='Escape')closeTips()});
+// Export menu: opens under its button; any choice, a tap elsewhere or Escape closes it.
+const menu=on=>{$('xm').hidden=!on;$('xb').setAttribute('aria-expanded',on)};
+$('xb').onclick=()=>menu($('xm').hidden);
+document.addEventListener('click',e=>{if(!e.target.closest('#xb'))menu(false)});
+addEventListener('keydown',e=>{if(e.key=='Escape'&&!$('xm').hidden){menu(false);$('xb').focus()}});
 $('pick').onchange=e=>open(e.target.value);
 $('new').onclick=()=>{make();scrollTo(0,0);$('fireName').focus()};
 $('del').onclick=()=>{if(!confirm('Delete this card from this iPad? This cannot be undone.'))return;db.cards=db.cards.filter(c=>c!=cur);db.cards.length?open(db.cards.at(-1).id):make()};
@@ -185,7 +191,7 @@ const code=async any=>{
  try{
   const t=any?vcard():location.origin+location.pathname.replace(/index\.html$/,'')+'#c='+await packed(cur),len=new TextEncoder().encode(t).length;
   if($('qany').getAttribute('aria-pressed')!=String(any))return; // the other button was tapped meanwhile
-  if(len>2900)return fail('This card has too much text for one code. Shorten the long notes, or use Export PDF and AirDrop.');
+  if(len>2900)return fail('This card has too much text for one code. Shorten the long notes, or export a PDF and AirDrop it.');
   qrcode.stringToBytes=s=>[...new TextEncoder().encode(s)];
   const q=qrcode(0,len>660?'L':'M');q.addData(t,'Byte');q.make();
   const n=q.getModuleCount(),px=Math.max(4,Math.ceil(1400/(n+8))),g=c.getContext('2d');c.width=c.height=(n+8)*px;
@@ -194,7 +200,7 @@ const code=async any=>{
   c.hidden=false;
   $('qsay').textContent=any?'They point the Camera app at this. The card opens as a contact, with everything in its Notes. Works on phones that have never opened this form.'
    :'They point the Camera app at this and tap the link. It opens this form with the card filled in. With no signal, it only works if they have opened this form in Safari before; if not, use Any phone.'
- }catch{fail('The code could not be made. Use Export PDF and AirDrop.')}};
+ }catch{fail('The code could not be made. Export a PDF and AirDrop it.')}};
 $('hand').onclick=async()=>{$('qr').showModal();code(false);try{wake=await navigator.wakeLock?.request('screen')}catch{}};
 $('qform').onclick=()=>code(false);$('qany').onclick=()=>code(true);$('qx').onclick=()=>$('qr').close();
 $('qr').onclose=()=>{wake?.release?.();wake=null};

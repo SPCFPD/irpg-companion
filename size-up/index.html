@@ -43,15 +43,21 @@ hr{grid-column:1/-1;width:100%;border:0;border-top:2px solid var(--ink);margin:4
 .init .f:not(.b){display:none}
 .foot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-top:26px}
 #del{color:light-dark(#a31515,#ff9d94)}
+dialog:not([open]){display:none}dialog{width:min(760px,calc(100vw - 16px));max-width:none;max-height:calc(100dvh - 16px);margin:auto;padding:16px;border:2px solid #111512;border-radius:12px;background:#fff;color:#111512;color-scheme:light}dialog::backdrop{background:#000c}dialog h2{font-size:21px;line-height:1.2;margin:0 0 10px}dialog p{margin:0 0 12px;font-size:16px}dialog .opts{margin-bottom:12px}dialog .opts button{background:#fff}dialog button{border-color:#111512}dialog .opts button.go,dialog .go{background:var(--yel);font-weight:750}
+#code{display:block;margin:0 auto 12px;width:min(100%,calc(100dvh - 300px));min-width:min(100%,280px);height:auto;image-rendering:pixelated}#code[hidden]{display:none}
 @media(max-width:700px){#form{grid-template-columns:repeat(2,minmax(0,1fr))}.f{grid-column:span min(2,var(--w))}.f.s{grid-column:span 1}header{position:static}}
-@media print{@page{margin:8mm}:root{color-scheme:light}body{font-size:8.5pt;line-height:1.2}header{position:static;background:none;color:#000;padding:0}h1{font-size:14pt;text-align:center;margin:0 0 6px}.bar,.top,#gps,.foot button,.noprint,.hint{display:none!important}main{padding:0;max-width:none}#form{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px 9px}.f{grid-column:span var(--w)!important}.f>label,.lab{margin:0}.f input,.f textarea{min-height:0;padding:1px 2px;border:0;border-bottom:1px solid #000;border-radius:0;background:none;font-size:9.5pt;line-height:1.2}.f textarea{height:auto!important;field-sizing:content}.opts{gap:3px 5px}.opts button{min-height:0;padding:1px 6px;border:1px solid #bbb;border-radius:4px;background:none}.opts button[aria-pressed=true]{border:2px solid #000;font-weight:800;box-shadow:none;background:none}.opts button[aria-pressed=true]::before{content:"✓ "}.foot{margin-top:8px}hr{margin:0}}
+@media print{@page{margin:8mm}:root{color-scheme:light}body{font-size:8.5pt;line-height:1.2}header{position:static;background:none;color:#000;padding:0}h1{font-size:14pt;text-align:center;margin:0 0 6px}.bar,.top,#gps,.foot button,.noprint,.hint,dialog{display:none!important}main{padding:0;max-width:none}#form{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px 9px}.f{grid-column:span var(--w)!important}.f>label,.lab{margin:0}.f input,.f textarea{min-height:0;padding:1px 2px;border:0;border-bottom:1px solid #000;border-radius:0;background:none;font-size:9.5pt;line-height:1.2}.f textarea{height:auto!important;field-sizing:content}.opts{gap:3px 5px}.opts button{min-height:0;padding:1px 6px;border:1px solid #bbb;border-radius:4px;background:none}.opts button[aria-pressed=true]{border:2px solid #000;font-weight:800;box-shadow:none;background:none}.opts button[aria-pressed=true]::before{content:"✓ "}.foot{margin-top:8px}hr{margin:0}}
 </style></head><body>
 <header><div><h1>PSICC initial attack size-up card and IC incident organizer</h1>
-<div class="bar"><select id="pick" aria-label="Open a saved card"></select><button id="new">New card</button><button id="pdf">Export PDF</button><button id="pic">Export picture</button><button id="share">Share text</button><button id="print">Print</button></div></div></header>
+<div class="bar"><select id="pick" aria-label="Open a saved card"></select><button id="new">New card</button><button id="hand">Hand off (QR)</button><button id="pdf">Export PDF</button><button id="pic">Export picture</button><button id="share">Share text</button><button id="print">Print</button></div></div></header>
 <main><div class="top"><label><input type="checkbox" id="only">Show initial size-up fields only</label><span id="saved" role="status"></span></div>
 <div id="form"></div>
 <div class="foot"><strong>Bold denotes initial size-up info</strong><button id="del">Delete this card</button></div></main>
-<script>{
+<dialog id="qr" aria-labelledby="qrh"><h2 id="qrh">Hand off this card</h2>
+<div class="opts" role="group" aria-label="Who is scanning"><button type="button" id="qform" aria-pressed="true">Has this form</button><button type="button" id="qany" aria-pressed="false">Any phone</button></div>
+<canvas id="code" role="img" aria-label="QR code holding this card"></canvas><p id="qsay" role="status"></p><button id="qx" class="go">Done</button></dialog>
+<dialog id="got" aria-labelledby="gh"><h2 id="gh"></h2><p id="gsay" style="white-space:pre-line"></p><div class="opts" id="gdo"></div></dialog>
+<script src="qr.js"></script><script>{
 const $=i=>document.getElementById(i);
 // Card definition, in the order of the paper card. w = width out of 12, b = bold (initial size-up).
 // one = pick one, many = pick several. Edit labels and options here.
@@ -146,6 +152,68 @@ const text=()=>['PSICC INITIAL ATTACK SIZE-UP',...F.filter(f=>f.k).map(f=>{let v
 $('share').onclick=async()=>{const t=text();
  if(navigator.share){try{await navigator.share({title:cur.d.fireName||'Size-up card',text:t});return}catch(e){if(e.name=='AbortError')return}}
  try{await navigator.clipboard.writeText(t);$('saved').textContent='Copied as text'}catch{$('saved').textContent='Sharing is blocked here'}};
+
+/* ---------- hand off by QR code ---------- */
+// The whole card travels inside the code, so neither device needs a signal. It sits after the # in the link, which browsers never send to the website.
+const KS=F.filter(f=>f.k).flatMap(f=>f.other?[f,{k:f.k+'Other'}]:[f]);
+// Picks travel as numbers, so both devices must have the same options. This mark changes when the options do.
+const MARK=(()=>{let h=7;for(const c of KS.map(f=>f.k+':'+(opts(f)||[]).join('|')).join('~'))h=Math.imul(h,31)+c.charCodeAt()|0;return(h>>>0).toString(36)})();
+const b64=u=>{let t='';for(const b of u)t+=String.fromCharCode(b);return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt());
+const flow=async(bytes,via,cap)=>{const rd=new Blob([bytes]).stream().pipeThrough(via).getReader(),out=[];let n=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;n+=value.length;if(n>cap){rd.cancel();throw Error('big')}out.push(value)}
+ return new Uint8Array(await new Blob(out).arrayBuffer())};
+const packed=async c=>{const v=KS.map(f=>c.d[f.k]||0);while(v.length&&!v.at(-1))v.pop();
+ const raw=new TextEncoder().encode(JSON.stringify([MARK,c.id,c.c,c.t,db.fmt,c.d.pending?1:0,v]));
+ try{return'z'+b64(await flow(raw,new CompressionStream('deflate-raw'),1e6))}catch{return'p'+b64(raw)}};
+// Everything scanned is checked before it is used: only known fields, only options that exist, only sensible lengths.
+const unpacked=async t=>{if(!/^[zp][\w-]{10,6000}$/.test(t))throw Error('bad');let u=unb64(t.slice(1));
+ if(t[0]=='z'){if(!self.DecompressionStream)throw Error('old');u=await flow(u,new DecompressionStream('deflate-raw'),60000)}
+ const a=JSON.parse(new TextDecoder().decode(u));if(!Array.isArray(a)||!Array.isArray(a[6]))throw Error('bad');
+ const[m,id,c,t2,,p,v]=a;if(m!==MARK)throw Error('mark');
+ if(!/^[a-z0-9]{6,24}$/.test(id)||![c,t2].every(x=>x>0&&x<8.6e15))throw Error('bad');
+ const d={};KS.forEach((f,i)=>{const x=v[i],o=opts(f);if(!x)return;
+  if(o){if(Array.isArray(x)){const g=[...new Set(x)].filter(n=>Number.isInteger(n)&&n>=0&&n<o.length).sort((q,w)=>q-w);if(g.length)d[f.k]=f.one?g.slice(0,1):g}}
+  else if(typeof x=='string')d[f.k]=x.slice(0,4000)});
+ if(p)d.pending=true;return{id,c,t:t2,d}};
+const vcard=()=>{const e=t=>t.replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/([,;])/g,'\\$1'),n='FIRE '+(cur.d.fireName||'unnamed')+' '+(cur.d.date||'');
+ return`BEGIN:VCARD\nVERSION:3.0\nN:${e(n)};;;;\nFN:${e(n)}\nNOTE:${e(text())}\nEND:VCARD`};
+let wake=null;
+const code=async any=>{
+ $('qform').setAttribute('aria-pressed',!any);$('qany').setAttribute('aria-pressed',any);
+ const c=$('code'),fail=t=>{c.hidden=true;$('qsay').textContent=t};
+ try{
+  const t=any?vcard():location.origin+location.pathname.replace(/index\.html$/,'')+'#c='+await packed(cur),len=new TextEncoder().encode(t).length;
+  if($('qany').getAttribute('aria-pressed')!=String(any))return; // the other button was tapped meanwhile
+  if(len>2900)return fail('This card has too much text for one code. Shorten the long notes, or use Export PDF and AirDrop.');
+  qrcode.stringToBytes=s=>[...new TextEncoder().encode(s)];
+  const q=qrcode(0,len>660?'L':'M');q.addData(t,'Byte');q.make();
+  const n=q.getModuleCount(),px=Math.max(4,Math.ceil(1400/(n+8))),g=c.getContext('2d');c.width=c.height=(n+8)*px;
+  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.width);g.fillStyle='#000';
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))g.fillRect((x+4)*px,(y+4)*px,px,px);
+  c.hidden=false;
+  $('qsay').textContent=any?'They point the Camera app at this. The card opens as a contact, with everything in its Notes. Works on phones that have never opened this form.'
+   :'They point the Camera app at this and tap the link. It opens this form with the card filled in. With no signal, it only works if they have opened this form in Safari before; if not, use Any phone.'
+ }catch{fail('The code could not be made. Use Export PDF and AirDrop.')}};
+$('hand').onclick=async()=>{$('qr').showModal();code(false);try{wake=await navigator.wakeLock?.request('screen')}catch{}};
+$('qform').onclick=()=>code(false);$('qany').onclick=()=>code(true);$('qx').onclick=()=>$('qr').close();
+$('qr').onclose=()=>{wake?.release?.();wake=null};
+const receive=async()=>{
+ if(!location.hash.startsWith('#c='))return;const t=location.hash.slice(3);history.replaceState(null,'',location.pathname+location.search);
+ const at=n=>new Date(n).toLocaleString([],{dateStyle:'short',timeStyle:'short'}),acts=(...l)=>$('gdo').replaceChildren(...l.map(([label,fn],i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(!i)b.className='go';b.onclick=()=>{$('got').close();fn?.()};return b}));
+ $('qr').close();let n;try{n=await unpacked(t)}catch(e){
+  $('gh').textContent='This card could not be read';$('gsay').textContent=e.message=='mark'?'The two devices have different versions of this form. Open the form on both while you have a signal, then try again. With no signal, use the Any phone code.':e.message=='old'?'This device needs a newer iOS to open the code. Use the Any phone code.':'Scan the code again. If it keeps failing, use the Any phone code.';
+  acts(['Close']);$('got').showModal();return}
+ const mine=db.cards.find(c=>c.id==n.id),add=c=>{db.cards.push(c);done(c.id)},done=id=>{open(id);cur.d.pending&&navigator.onLine&&typed(true);
+  $('saved').textContent=store()?'Received and saved on this device':'Not saving: storage is blocked here';scrollTo(0,0);if(!cur.d.pending)say('Card received. If you are taking command, change Incident commander to your name. Changes on one device do not appear on the other.')};
+ $('gh').textContent='Card received: '+(n.d.fireName||'Unnamed fire').slice(0,80);
+ $('gsay').textContent=(n.d.ic?'Incident commander: '+n.d.ic.slice(0,80)+'\n':'')+'Last changed '+at(n.t)+(mine?`\n\nYou already have this card, last changed ${at(mine.t)}.${mine.t>n.t?' Yours is newer.':''}`:'');
+ const copy=()=>add({...n,id:Date.now().toString(36)+Math.random().toString(36).slice(2,6)});
+ if(!mine)acts(['Add to this device',()=>add(n)],['Cancel']);
+ else if(mine.t>n.t)acts(['Keep both',copy],['Replace mine',()=>{Object.assign(mine,n);done(n.id)}],['Cancel']);
+ else acts(['Update my copy',()=>{Object.assign(mine,n);done(n.id)}],['Keep both',copy],['Cancel']);
+ $('got').showModal()};
+addEventListener('hashchange',receive);
 
 /* ---------- export the card as a PDF or picture ---------- */
 // Draws the card on a white page the way it looks on screen. No library, so it also works with no signal.
@@ -323,6 +391,7 @@ $('trs').onclick=()=>typed(false);
 addEventListener('online',()=>{if(cur.d.pending&&!$('go').disabled)typed(true)});
 
 fl();db.cards.length?open((db.cards.find(c=>c.id==db.cur)||db.cards.at(-1)).id):make();
+receive();
 try{navigator.storage?.persist?.()?.catch?.(()=>{})}catch{}
 if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }</script></body></html>

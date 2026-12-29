@@ -364,7 +364,7 @@ function dayPanel(d) {
   const block = s => {
     const crew = rows.filter(r => r.shift === s.id), g = S.gaps[d + '|' + s.id], mine = crew.some(r => r.member === S.me.id);
     const take = !a && iWork() && g && !mine && posted && d > S.today && S.cfg.self_serve;
-    return `<div class="shift"><header><h3>${esc(s.name)}</h3>${g ? `<span class="tag">${esc(gapText(g))}</span>` : ''}</header><p class="soft">${place(s) ? esc(place(s)) + ', ' : ''}${hours(s)}. ${plural(s.need, 'person', 'people')} needed${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</p>
+    return `<div class="shift"><header><h3>${esc(s.name)}</h3>${g ? `<span class="tag">${esc(gapText(g))}</span>` : ''}</header><p class="soft">${place(s) ? esc(place(s)) + ', ' : ''}${hours(s)}.${g ? ` ${plural(s.need, 'person', 'people')} needed${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.` : ''}</p>
       <ul class="lines">${crew.map(r => { const p = person(r.member); return `<li><div><b>${named(p)}</b>${me(p.id)}<br><span class="soft small">${esc([what(p), r.start !== s.start || r.end !== s.end ? hours(r) : '', noteWords(r)].filter(Boolean).join(' · '))}</span></div>
         ${a ? `<button data-do="edit" data-id="${r.id}">Edit</button>` : p.id === S.me.id ? '' : phone(p.phone, p.name)}</li>`; }).join('')}</ul>
       ${a ? `<button data-do="add" data-shift="${s.id}" data-only="1">Add to ${esc(s.name)} only</button>` : take ? `<button data-do="pickup" data-ids="${s.id}">Take ${esc(s.name)} only</button>` : ''}</div>`;

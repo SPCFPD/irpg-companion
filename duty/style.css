@@ -4,7 +4,7 @@
 @font-face{font-family:Lettering;font-weight:600;font-display:swap;src:url(barlow-semi-600.woff2)}
 :root{color-scheme:light dark;
 --bg:light-dark(#fff,#1a1413);--ink:light-dark(#221a19,#f4ecea);--soft:light-dark(#685c5a,#b9aba8);--line:light-dark(#ded6d4,#40332f);
---fill:light-dark(#f4f0ef,#271e1c);--red:#9d1620;--redtext:light-dark(#9d1620,#ff9a92);--short:light-dark(#c4202c,#c4303a);
+--fill:light-dark(#f4f0ef,#271e1c);--card:light-dark(#f5f3f2,#262322);--rule:light-dark(#dcd5d3,#3d3836);--red:#9d1620;--redtext:light-dark(#9d1620,#ff9a92);--short:light-dark(#c4202c,#c4303a);
 --fire:light-dark(#d30a14,#ff5f57);--med:light-dark(#0a3fd1,#6aa2ff);--officer:light-dark(#007a2b,#35d868);--dual:light-dark(#7415c4,#c98cff);--firebg:#d30a14;--medbg:#0a3fd1;--officerbg:#007a2b;
 --lime:#dcee4a;--limeink:#23260a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -64,11 +64,13 @@ fieldset{border:0;padding:0;margin:0}legend{font-weight:600;padding:0;margin-bot
 .bar i{display:block;height:100%;background:var(--lime)}
 .tag{font:600 14px/1.2 Barlow,sans-serif;background:var(--short);color:#fff;border-radius:4px;padding:4px 8px;display:inline-block}
 .me{background:var(--lime);color:var(--limeink);border-radius:4px;padding:1px 6px;font-weight:600}
-.sect{padding-block:28px 6px}.sect>h2,.sect>.row{margin-bottom:12px}
-.cols{display:grid;gap:0 48px;grid-template-columns:minmax(0,1fr)}
+.sect{--line:var(--rule);background:var(--card);border-radius:12px;padding:18px 12px;margin:14px -8px 0}.sect>h2,.sect>.row{margin-bottom:12px}
+.sect>.lines:last-child>li:last-child{padding-bottom:0}.sect>p:last-child{margin-bottom:0!important}
+.cols{display:grid;gap:0 32px;align-items:start;padding-bottom:14px;grid-template-columns:minmax(0,1fr)}
 .lines>li{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding-block:12px;border-top:1.5px solid var(--line)}
 .lines>li>div{flex:1 1 130px}
 .lines .d{flex:0 0 92px;font-weight:600}
+.sect .lines>li{column-gap:10px}.sect .lines>li>div:not(.wide){flex-basis:120px}.sect .lines .d{flex-basis:88px}   /* room for a button beside a shift on a phone */
 @media(min-width:900px){.cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
 
 /* month */

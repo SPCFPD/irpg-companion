@@ -332,7 +332,7 @@ function monthView() {
   }
   return `<div class="in"><div class="mhead"><h1>${monthName(S.month)}</h1><button data-do="month" data-n="-1" aria-label="Previous month">‹</button><button data-do="thismonth">Today</button><button data-do="month" data-n="1" aria-label="Next month">›</button></div>${bar}
     <div class="split"><div><div class="grid">${'Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(d => `<span>${d}</span>`).join('')}${S.days.map(cell).join('')}</div>
-      ${KEY}<p class="soft">${blockKey()}</p><p style="margin-top:6px" class="soft">Tap a day for names, times and phone numbers.${window.DUTY_API ? '' : ' <button class="link" data-do="print">Print this month</button>'}</p></div>
+      ${KEY}<p class="soft">${blockKey()}</p><p style="margin-top:6px" class="soft">Tap a day for names, times and phone numbers.${window.DUTY_API ? '' : ' <button class="link" data-do="print">Print this month</button> <button class="link" data-do="ical">Add to my phone\'s calendar</button>'}</p></div>
     <section class="panel" id="panel" aria-live="polite">${dayPanel(day)}</section></div></div>`;
 }
 // How many more people a day still needs from offers, counting a missing officer even when enough others offered.
@@ -719,15 +719,32 @@ const act = {
   async texts() { try { const r = await api('GET', 'texts'); open('Recent texts', `<p class="soft">Sent means the texting service accepted it. It can't confirm the phone received it.</p><ul class="lines">${r.map(x => `<li><div>To ${esc(x.name)}, ${shortDay(x.at.slice(0, 10))}, ${t12(x.at.slice(11, 16))}: <b>${esc(x.status)}</b><br><span class="soft small">${esc(x.body)}</span></div>${x.status.startsWith('failed') ? smsBtn(person(x.member), x.body, 'Text it yourself') : ''}</li>`).join('') || '<li>None yet.</li>'}</ul><button data-do="close">Done</button>`); } catch (e) { toast(e.message); } },
 
   account() {
-    const link = S.me.calendar && (SERVER ? SERVER.replace(/^https?:\/\//, '') + '/' : location.host + location.pathname.replace(/[^/]*$/, '')) + 'ics/' + S.me.calendar + '.ics';
     open(esc(S.me.name), `<p class="soft" style="margin-bottom:14px">Sign-in name: ${esc(S.me.login)}</p><form data-form="me" class="form"><label>My phone, shown to everyone on the roster<input id="ap" type="tel" name="phone" maxlength="30" value="${esc(S.me.phone)}"></label><p class="err" role="alert"></p><button>Save phone</button></form>
-      ${window.DUTY_API ? '' : `<h3 style="margin:22px 0 8px">My shifts in my phone's calendar</h3>${link ? `<p style="margin-bottom:10px">Your shifts update there by themselves, usually within a few hours. Keep the link private.</p><div class="row"><a class="btn" href="webcal://${esc(link)}">Add to calendar</a><button data-do="calendar">Make a new link</button></div><p class="copy small" style="margin-top:10px">https://${esc(link)}</p>` : '<button data-do="calendar">Set up</button>'}
+      ${window.DUTY_API ? '' : `<h3 style="margin:22px 0 8px">My phone's calendar</h3><p style="margin-bottom:10px">Shifts and events can show in the calendar app you already use.</p><button data-do="ical">${S.me.calendar ? 'Change or add again' : 'Set up'}</button>
       <div class="row" style="margin-top:22px;justify-content:space-between"><button data-do="signout">Sign out</button><button data-do="close">Done</button></div>`}`);
   },
-  async calendar() { try { S.me.calendar = (await api('POST', 'calendar/link')).calendar; act.account(); } catch (e) { toast(e.message); } },
+  ical() {
+    const link = S.me.calendar && (SERVER ? SERVER.replace(/^https?:\/\//, '') + '/' : location.host + location.pathname.replace(/[^/]*$/, '')) + 'ics/' + S.me.calendar + '.ics', show = S.me.calendarShow;   // a server without the choices sends none
+    open("My phone's calendar", `<form class="form" id="icalform">${!show ? '<p>Your shifts show in your phone\'s own calendar.</p>' : `<fieldset><legend>Show these. Choose as many as you like.</legend>${ICAL.map(([k, name, words]) => `<label class="check"><input type="checkbox" name="ical" id="ical-${k}" value="${k}"${show.includes(k) ? ' checked' : ''}><span>${name}<br><span class="soft small">${words}</span></span></label>`).join('')}</fieldset>`}
+      <p class="err" role="alert"></p></form>
+      ${link ? `<p role="status" id="icalsaved" class="soft" style="margin-top:14px">${show ? 'Changes here save right away. ' : ''}Your phone checks for changes by itself, usually within a few hours.</p><div class="row" style="margin-top:12px"><a class="btn main" href="webcal://${esc(link)}">Add to calendar</a><button data-do="close">Done</button></div>
+      <details style="margin-top:10px"><summary>Add it another way</summary><p>On an iPhone: open Settings, search for Add Subscribed Calendar, and paste this link. In Google Calendar on a computer: Other calendars, then From URL.</p><p class="copy small" id="copytext" style="margin:10px 0">https://${esc(link)}</p><div class="row"><button data-do="copy">Copy link</button><button data-do="calendar">Make a new link</button></div><p class="soft small" style="margin-top:8px">Keep the link private: anyone who has it can see what you chose. A new link turns off the old one.</p></details>`
+      : `<div class="row" style="margin-top:14px"><button class="main" data-do="icalstart">Get my link</button><button data-do="close">Cancel</button></div>`}`);
+  },
+  icalstart() { return S.me.calendarShow ? saveIcal() : act.calendar(); },
+  async calendar() { try { S.me.calendar = (await api('POST', 'calendar/link')).calendar; act.ical(); } catch (e) { toast(e.message); } },
   async signout() { try { await api('POST', 'logout'); } catch (e) { return toast(e.message); } dlg.close(); for (const k of Object.keys(localStorage)) if (k.startsWith('duty.')) localStorage.removeItem(k); S = null; pay = null; draft = null; month = day = forMember = markMonth = null; cc.reset(); asMember = false; history.replaceState(null, '', location.pathname); signIn(); },
 };
 
+// What the link to someone's own calendar app can show. Saved on the server, so the link never changes.
+const ICAL = [['every', 'Every shift', 'One entry a day with the whole crew'], ['mine', 'My shifts', 'Only the blocks you work'], ['events', 'Events', 'Training, meetings and other events']];
+let icalTurn = 0;
+async function saveIcal() {
+  const show = [...dlg.querySelectorAll('[name=ical]:checked')].map(x => x.value), err = dlg.querySelector('.err'), had = S.me.calendar, turn = ++icalTurn;
+  err.textContent = show.length ? '' : 'Choose at least one.'; if (!show.length) return;
+  try { const r = await api('POST', 'calendar/show', {show}); if (turn !== icalTurn) return; S.me.calendar = r.calendar; S.me.calendarShow = r.show; if (!had) act.ical(); else if ($('#icalsaved')) $('#icalsaved').textContent = 'Saved. Your phone picks it up by itself, usually within a few hours.'; }
+  catch (e) { if (err.isConnected) err.textContent = e.message + ' Your choice was not saved.'; }
+}
 const putOn = id => send('assign', {date: day, member: id, shifts: [...dlg.querySelectorAll('[name=blk]:checked')].map(x => +x.value)}, `${person(id).name} is on the schedule`);
 async function send(path, body, done) {
   if (busy) return; busy = true;
@@ -780,7 +797,7 @@ document.addEventListener('input', e => {
   else if (t.id === 'mmax' || t.id === 'mnote') { draft[t.id === 'mmax' ? 'max' : 'note'] = t.value; keepDraft(); $('#mstat').textContent = 'Not submitted yet.'; }
   else if (t.closest('#view form')) dirty = true;
 });
-document.addEventListener('change', async e => { if (e.target.id === 'needonly') { needOnly = e.target.checked; draw(); } if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
+document.addEventListener('change', async e => { if (e.target.name === 'ical' && S.me.calendar) return saveIcal(); if (e.target.id === 'needonly') { needOnly = e.target.checked; draw(); } if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
 addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); readLink(); if (!S) return; if (decision || ['build', 'chief', 'manage'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
 const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !document.activeElement?.matches('input,textarea,select')) load(true); };
 setInterval(refresh, 45000); document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh);

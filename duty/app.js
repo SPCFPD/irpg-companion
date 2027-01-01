@@ -137,13 +137,13 @@ async function load(quiet) {
 
 /* ---- frame */
 const VIEWS = {duty: ['On duty', dutyView], calendar: ['Calendar', monthView], days: ['My days', daysView], chief: ['Chief Calendar', () => cc.view()], people: ['People', peopleView], manage: ['Manage', manageView], guide: ['Guide', () => guideView('crew')], 'guide-admin': ['Administrator guide', () => guideView('admin')], build: ['Build schedule', buildView]};
-const view = () => { const h = location.hash.slice(1); return VIEWS[h] && (!['manage', 'build', 'guide-admin'].includes(h) || S?.me.admin) ? h : 'duty'; };
+const view = () => { const h = location.hash.slice(1); if (h === 'guide-admin' && !S?.me.admin) return 'guide'; return VIEWS[h] && (!['manage', 'build', 'guide-admin'].includes(h) || S?.me.admin) ? h : 'duty'; };
 
 function draw() {
   if (!S) return;
   const v = view(), asks = S.trades.filter(t => t.taker ? S.me.id === S.chief : t.to_member === S.me.id).length;
   const row = S.boss && !window.DUTY_API;   // administrators have a second row, with the guide at its end
-  const book = `<a class="gbook" href="#guide" aria-label="Guide"${v.startsWith('guide') ? ' aria-current="page"' : ''}>${BOOK}</a>`;
+  const book = `<a class="gbook" href="#${admin() ? 'guide-admin' : 'guide'}" aria-label="${admin() ? 'Administrator guide' : 'Guide'}"${v.startsWith('guide') ? ' aria-current="page"' : ''}>${BOOK}</a>`;
   document.title = VIEWS[v][0] + ' · ' + S.cfg.name;
   $('#top').innerHTML = `<div class="in"><b>${esc(S.cfg.name)}</b>${row ? '' : book}<button data-do="account">${esc(S.me.name.split(' ')[0])}</button></div>` +
     (row ? `<div class="as" role="group" aria-label="Use the calendar as"><span>Use as</span><button data-do="use" data-m="" aria-pressed="${!asMember}">Administrator</button><button data-do="use" data-m="1" aria-pressed="${asMember}">Member</button>${book}</div>` : '') +
@@ -634,7 +634,11 @@ const act = {
     delete ticks[d];
     if (!await send('assign/day', {date: d, picks}, `${plural(picks.length, 'person', 'people')} assigned to ${shortDay(d)}`) && was) ticks[d] = was;
   },
-  use(b) { asMember = !!b.m; draft = null; forMember = null; return load(); },
+  async use(b) {
+    asMember = !!b.m; draft = null; forMember = null;
+    const guide = view().startsWith('guide'); if (guide) history.replaceState(null, '', asMember ? '#guide' : '#guide-admin');   // an open guide follows the choice
+    await load(); if (guide) scrollTo(0, 0);
+  },
   reload: () => load(), close: () => dlg.close(),
   print: () => window.print(),
   day: b => { day = b.d; month = b.d.slice(0, 7); location.hash = 'calendar'; load(); },

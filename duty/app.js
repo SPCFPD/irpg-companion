@@ -136,8 +136,8 @@ async function load(quiet) {
 }
 
 /* ---- frame */
-const VIEWS = {duty: ['On duty', dutyView], calendar: ['Calendar', monthView], days: ['My days', daysView], chief: ['Chief Calendar', () => cc.view()], people: ['People', peopleView], manage: ['Manage', manageView], build: ['Build schedule', buildView]};
-const view = () => { const h = location.hash.slice(1); return VIEWS[h] && (!['manage', 'build'].includes(h) || S?.me.admin) ? h : 'duty'; };
+const VIEWS = {duty: ['On duty', dutyView], calendar: ['Calendar', monthView], days: ['My days', daysView], chief: ['Chief Calendar', () => cc.view()], people: ['People', peopleView], manage: ['Manage', manageView], guide: ['Guide', () => guideView('crew')], 'guide-admin': ['Administrator guide', () => guideView('admin')], build: ['Build schedule', buildView]};
+const view = () => { const h = location.hash.slice(1); return VIEWS[h] && (!['manage', 'build', 'guide-admin'].includes(h) || S?.me.admin) ? h : 'duty'; };
 
 function draw() {
   if (!S) return;
@@ -146,12 +146,28 @@ function draw() {
   $('#top').innerHTML = `<div class="in"><b>${esc(S.cfg.name)}</b><button data-do="account">${esc(S.me.name.split(' ')[0])}</button></div>` +
     (S.boss && !window.DUTY_API ? `<div class="as" role="group" aria-label="Use the calendar as"><span>Use as</span><button data-do="use" data-m="" aria-pressed="${!asMember}">Administrator</button><button data-do="use" data-m="1" aria-pressed="${asMember}">Member</button></div>` : '') +
     (stale ? `<p class="stale">No connection. This is the schedule as of ${esc(shortDay(stale.slice(0, 10)))}, ${t12(stale.slice(11))}. Later changes won't show.</p>` : '');
-  $('#tabs').innerHTML = Object.entries(VIEWS).filter(([k]) => k !== 'build' && (k !== 'manage' || admin())).map(([k, [name]]) =>
-    `<a href="#${k}"${k === v || k === 'calendar' && v === 'build' ? ' aria-current="page"' : ''}><span>${name}${k === 'duty' && asks ? `<i aria-label="${plural(asks, 'request')} for you">${asks}</i>` : ''}</span></a>`).join('');
+  $('#tabs').innerHTML = Object.entries(VIEWS).filter(([k]) => k !== 'build' && k !== 'guide-admin' && (k !== 'manage' || admin())).map(([k, [name]]) =>
+    `<a href="#${k}"${k === v || k === 'calendar' && v === 'build' || k === 'guide' && v === 'guide-admin' ? ' aria-current="page"' : ''}><span>${name}${k === 'duty' && asks ? `<i aria-label="${plural(asks, 'request')} for you">${asks}</i>` : ''}</span></a>`).join('');
   const f = document.activeElement?.id;
-  $('#view').innerHTML = VIEWS[v][1]();
+  if (!$(`#view>[data-guide="${v + admin()}"]`)) $('#view').innerHTML = VIEWS[v][1]();   // a guide stays put while the schedule refreshes
   if (v === 'chief') cc.after();
   if (f && document.activeElement?.id !== f) document.getElementById(f)?.focus({preventScroll: true});
+}
+
+/* ---- the guides: words and pictures are in guide.js, loaded the first time someone opens one */
+let fresh = '';                    // the first name of someone who has just joined, for the welcome
+function guideView(who) {
+  const v = who === 'admin' ? 'guide-admin' : 'guide';
+  if (!window.Guides) {
+    const s = document.createElement('script'); s.src = 'guide.js'; s.onload = draw;
+    s.onerror = () => { s.remove(); if (view() === v) $('#view').innerHTML = '<div class="wait"><p>The guide couldn\'t load. Check your signal and try again.</p></div>'; };
+    document.head.append(s); return '<div class="wait"><p>Loading the guide…</p></div>';
+  }
+  return `<div class="in guide" data-guide="${v + admin()}"><div class="mhead"><h1>${who === 'admin' ? 'Running the duty calendar' : fresh ? `Welcome, ${esc(fresh)}` : 'Your duty calendar'}</h1></div>
+    ${fresh ? '<p class="gwelcome">Here\'s how it works. You can come back to this any time under <b>Guide</b>.</p>' : ''}
+    <div class="row">${fresh ? '<a class="btn main" href="#duty">Go to the calendar</a>' : ''}${admin() ? `<a class="btn" href="#guide"${who === 'crew' ? ' aria-current="page"' : ''}>Crew guide</a><a class="btn" href="#guide-admin"${who === 'admin' ? ' aria-current="page"' : ''}>Administrator guide</a>` : ''}${window.DUTY_API ? '' : `<a class="gpdf" href="guide-${who}.pdf" target="_blank" rel="noopener">Printable PDF</a>`}</div>
+    ${who === 'admin' ? `<div class="chips gjump">${Guides.titles.map((t, i) => `<button data-do="guidejump" data-i="${i}">${t}</button>`).join('')}</div>` : ''}
+    ${Guides[who]()}<p class="soft small">Names in these pictures are made up.</p><div class="row"><a class="btn main" href="#duty">Go to the calendar</a></div></div>`;
 }
 
 /* ---- texts: written here, sent from the person's own Messages app (or by the server, when that's set up) */
@@ -506,7 +522,7 @@ async function signIn(message) {
   let inner;
   if (code) {
     try {
-      const m = await api('POST', 'invite', {code});
+      const m = await api('POST', 'invite', {code}); fresh = m.new === false ? '' : m.name.split(' ')[0];
       inner = `<h1>Welcome, ${esc(m.name.split(' ')[0])}</h1><p class="lead">Your sign-in name is <b>${esc(m.login)}</b>. Choose a password to finish.</p><form data-form="join" class="form"><input type="hidden" name="code" value="${esc(code)}"><input type="text" name="username" autocomplete="username" value="${esc(m.login)}" hidden><label>New password<input id="jp" type="password" name="password" autocomplete="new-password" minlength="8" required></label><p class="soft">At least 8 characters.</p><p class="err" role="alert"></p><button class="main">Save and open the calendar</button></form>`;
     } catch (e) { message = e.message; }
   }
@@ -716,6 +732,7 @@ const act = {
   'shift-delete'(b) { ask('Stop using this shift?', `${esc(label(shiftOf(+b.id)))} leaves the calendar from today on. Past entries stay.`, 'Stop using', 'shift/delete', {id: +b.id}, 'Shift removed', true); },
   async log() { open('History', '<p>Loading…</p>'); try { const r = await api('GET', 'log'); open('History', `<ul class="lines">${r.map(x => `<li><div>${esc(x.text)}<br><span class="soft small">${esc(x.actor || 'Server')}, ${shortDay(x.at.slice(0, 10))}, ${t12(x.at.slice(11, 16))}</span></div></li>`).join('') || '<li>Nothing yet.</li>'}</ul><button data-do="close">Done</button>`); } catch (e) { open('History', `<p>${esc(e.message)}</p>`); } },
 
+  guidejump(b) { $('#g-admin-' + b.i).scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); },
   async texts() { try { const r = await api('GET', 'texts'); open('Recent texts', `<p class="soft">Sent means the texting service accepted it. It can't confirm the phone received it.</p><ul class="lines">${r.map(x => `<li><div>To ${esc(x.name)}, ${shortDay(x.at.slice(0, 10))}, ${t12(x.at.slice(11, 16))}: <b>${esc(x.status)}</b><br><span class="soft small">${esc(x.body)}</span></div>${x.status.startsWith('failed') ? smsBtn(person(x.member), x.body, 'Text it yourself') : ''}</li>`).join('') || '<li>None yet.</li>'}</ul><button data-do="close">Done</button>`); } catch (e) { toast(e.message); } },
 
   account() {
@@ -764,7 +781,7 @@ const forms = {
       fuels: all('fname').map((name, i) => ({name, call: all('fcall')[i], hours: all('fhours')[i], rate: all('frate')[i]}))}, 'Time card ready');
   },
   async login(f) { await api('POST', 'login', f); history.replaceState(null, '', location.pathname + (VIEWS[location.hash.slice(1)] ? location.hash : '')); await load(); },
-  async join(f) { await api('POST', 'join', f); history.replaceState(null, '', location.pathname); await load(); },
+  async join(f) { await api('POST', 'join', f); history.replaceState(null, '', location.pathname + (fresh ? '#guide' : '')); await load(); scrollTo(0, 0); },
   async look(f) {
     const rows = await api('GET', 'duty', {date: f.date, time: f.time}), old = [...new Set(rows.map(r => r.date.slice(0, 7)))].filter(m => m < S.today.slice(0, 7));
     let all = S.ahead; for (const m of old) all = all.concat((await api('GET', 'state', {month: m})).grid.filter(r => r.date.startsWith(m)));
@@ -798,7 +815,7 @@ document.addEventListener('input', e => {
   else if (t.closest('#view form')) dirty = true;
 });
 document.addEventListener('change', async e => { if (e.target.name === 'ical' && S.me.calendar) return saveIcal(); if (e.target.id === 'needonly') { needOnly = e.target.checked; draw(); } if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
-addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); readLink(); if (!S) return; if (decision || ['build', 'chief', 'manage'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
+addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); if (!view().startsWith('guide')) fresh = ''; readLink(); if (!S) return; if (decision || ['build', 'chief', 'manage'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
 const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !document.activeElement?.matches('input,textarea,select')) load(true); };
 setInterval(refresh, 45000); document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh);
 

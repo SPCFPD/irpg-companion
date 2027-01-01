@@ -142,12 +142,14 @@ const view = () => { const h = location.hash.slice(1); return VIEWS[h] && (!['ma
 function draw() {
   if (!S) return;
   const v = view(), asks = S.trades.filter(t => t.taker ? S.me.id === S.chief : t.to_member === S.me.id).length;
+  const row = S.boss && !window.DUTY_API;   // administrators have a second row, with the guide at its end
+  const book = `<a class="gbook" href="#guide" aria-label="Guide"${v.startsWith('guide') ? ' aria-current="page"' : ''}>${BOOK}</a>`;
   document.title = VIEWS[v][0] + ' · ' + S.cfg.name;
-  $('#top').innerHTML = `<div class="in"><b>${esc(S.cfg.name)}</b><button data-do="account">${esc(S.me.name.split(' ')[0])}</button></div>` +
-    (S.boss && !window.DUTY_API ? `<div class="as" role="group" aria-label="Use the calendar as"><span>Use as</span><button data-do="use" data-m="" aria-pressed="${!asMember}">Administrator</button><button data-do="use" data-m="1" aria-pressed="${asMember}">Member</button></div>` : '') +
+  $('#top').innerHTML = `<div class="in"><b>${esc(S.cfg.name)}</b>${row ? '' : book}<button data-do="account">${esc(S.me.name.split(' ')[0])}</button></div>` +
+    (row ? `<div class="as" role="group" aria-label="Use the calendar as"><span>Use as</span><button data-do="use" data-m="" aria-pressed="${!asMember}">Administrator</button><button data-do="use" data-m="1" aria-pressed="${asMember}">Member</button>${book}</div>` : '') +
     (stale ? `<p class="stale">No connection. This is the schedule as of ${esc(shortDay(stale.slice(0, 10)))}, ${t12(stale.slice(11))}. Later changes won't show.</p>` : '');
-  $('#tabs').innerHTML = Object.entries(VIEWS).filter(([k]) => k !== 'build' && k !== 'guide-admin' && (k !== 'manage' || admin())).map(([k, [name]]) =>
-    `<a href="#${k}"${k === v || k === 'calendar' && v === 'build' || k === 'guide' && v === 'guide-admin' ? ' aria-current="page"' : ''}><span>${name}${k === 'duty' && asks ? `<i aria-label="${plural(asks, 'request')} for you">${asks}</i>` : ''}</span></a>`).join('');
+  $('#tabs').innerHTML = Object.entries(VIEWS).filter(([k]) => k !== 'build' && !k.startsWith('guide') && (k !== 'manage' || admin())).map(([k, [name]]) =>
+    `<a href="#${k}"${k === v || k === 'calendar' && v === 'build' ? ' aria-current="page"' : ''}><span>${name}${k === 'duty' && asks ? `<i aria-label="${plural(asks, 'request')} for you">${asks}</i>` : ''}</span></a>`).join('');
   const f = document.activeElement?.id;
   if (!$(`#view>[data-guide="${v + admin()}"]`)) $('#view').innerHTML = VIEWS[v][1]();   // a guide stays put while the schedule refreshes
   if (v === 'chief') cc.after();
@@ -155,6 +157,7 @@ function draw() {
 }
 
 /* ---- the guides: words and pictures are in guide.js, loaded the first time someone opens one */
+const BOOK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.500 3 4.500v13.500c4 0 7 .5 9 2 2-1.500 5-2 9-2V4.500c-4 0-7 .5-9 2zM12 6.500V20"/></svg>';
 let fresh = '';                    // the first name of someone who has just joined, for the welcome
 function guideView(who) {
   const v = who === 'admin' ? 'guide-admin' : 'guide';
@@ -164,7 +167,7 @@ function guideView(who) {
     document.head.append(s); return '<div class="wait"><p>Loading the guide…</p></div>';
   }
   return `<div class="in guide" data-guide="${v + admin()}"><div class="mhead"><h1>${who === 'admin' ? 'Running the duty calendar' : fresh ? `Welcome, ${esc(fresh)}` : 'Your duty calendar'}</h1></div>
-    ${fresh ? '<p class="gwelcome">Here\'s how it works. You can come back to this any time under <b>Guide</b>.</p>' : ''}
+    ${fresh ? '<p class="gwelcome">Here\'s how it works. To see this again, tap the yellow book at the top.</p>' : ''}
     <div class="row">${fresh ? '<a class="btn main" href="#duty">Go to the calendar</a>' : ''}${admin() ? `<a class="btn" href="#guide"${who === 'crew' ? ' aria-current="page"' : ''}>Crew guide</a><a class="btn" href="#guide-admin"${who === 'admin' ? ' aria-current="page"' : ''}>Administrator guide</a>` : ''}${window.DUTY_API ? '' : `<a class="gpdf" href="guide-${who}.pdf" target="_blank" rel="noopener">Printable PDF</a>`}</div>
     ${who === 'admin' ? `<div class="chips gjump">${Guides.titles.map((t, i) => `<button data-do="guidejump" data-i="${i}">${t}</button>`).join('')}</div>` : ''}
     ${Guides[who]()}<p class="soft small">Names in these pictures are made up.</p><div class="row"><a class="btn main" href="#duty">Go to the calendar</a></div></div>`;
@@ -497,6 +500,8 @@ function peopleRows() {
 }
 
 /* ---- manage */
+// The heading is the district's name and then these words. The server keeps the whole heading.
+const heading = name => `${name.trim()} Duty Calendar`.trim(), district = () => S.cfg.name.replace(/\s*duty calendar$/i, '');
 function manageView() {
   return `<div class="in"><div class="mhead"><h1>Manage</h1></div><div class="cols"><div>
     <section class="sect"><div class="row"><h2 style="flex:1">Shifts</h2><button data-do="shift">Add shift</button></div><ul class="lines">${S.shifts.filter(s => s.active).map(s => `<li><div><b>${esc(label(s))}</b><br><span class="soft">${hours(s)}, ${s.days.length === 7 ? 'every day' : s.days.map(d => 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d]).join(', ')}. ${plural(s.need, 'person', 'people')}${s.quals.length ? ', including ' + esc(list(s.quals)) : ''}.</span></div><button data-do="shift" data-id="${s.id}">Edit</button></li>`).join('') || '<li>Add a shift so people can submit days for it.</li>'}</ul></section>
@@ -505,7 +510,7 @@ function manageView() {
     <section class="sect"><h2>History</h2><p class="soft" style="margin-bottom:12px">Every change to the schedule and roster, and who made it.</p><button data-do="log">See history</button></section>
     <section class="sect"><h2>Texts</h2><p class="soft" style="margin-bottom:12px">${S.autotext ? 'The server sends coverage texts by itself.' : "Coverage texts open in each person's own Messages app, ready to send. The server can send them by itself once it has a texting account; README.txt has the steps."}</p>${S.autotext ? '<button data-do="texts">See recent texts</button>' : ''}</section>
   </div><section class="sect"><h2>Settings</h2><form data-form="settings" class="form">
-    <label>Calendar name<input id="sname" name="name" maxlength="60" required value="${esc(S.cfg.name)}"></label>
+    <label>District name<input id="sname" name="district" maxlength="46" required value="${esc(district())}"><span class="soft small" style="font-weight:400">The heading will read: <b id="sheading">${esc(S.cfg.name)}</b></span></label>
     <label>Next month's days are due on day<input id="sdue" name="due_day" type="number" min="1" max="28" required value="${S.cfg.due_day}"></label>
     <label>Chief, who approves coverage changes<select id="schief" name="chief"><option value="">No approval needed</option>${S.members.filter(m => m.active).map(m => `<option value="${m.id}"${m.id === S.chief ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
     <label class="check"><input id="sself" type="checkbox" name="self_serve"${S.cfg.self_serve ? ' checked' : ''}>Members can take open shifts and ask others to cover theirs, until the day before</label>
@@ -796,7 +801,7 @@ const forms = {
   async member(f, el) { const r = await send('member', {...f, id: +f.id || undefined, quals: new FormData(el).getAll('quals'), admin: !!f.admin, duty: !!f.duty}, f.id ? 'Saved' : ''); if (r?.code) inviteDialog(f, r); },
   shift: (f, el) => send('shift', {...f, id: +f.id || undefined, quals: new FormData(el).getAll('quals'), days: new FormData(el).getAll('days').map(Number)}, 'Shift saved'),
   me: f => send('me', f, 'Phone saved'),
-  async settings(f) { await api('POST', 'settings', {...f, self_serve: !!f.self_serve, chief: +f.chief || null, stations: f.stations.split('\n'), quals: f.quals.split('\n')}); dirty = false; toast('Settings saved'); await load(true); },
+  async settings({district, ...f}) { await api('POST', 'settings', {...f, name: heading(district), self_serve: !!f.self_serve, chief: +f.chief || null, stations: f.stations.split('\n'), quals: f.quals.split('\n')}); dirty = false; toast('Settings saved'); await load(true); },
 };
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) { const r = act[b.dataset.do]?.(b.dataset, b); r?.catch?.(x => toast(x.message)); } });
@@ -814,6 +819,7 @@ document.addEventListener('input', e => {
   else if (t.id === 'mmax' || t.id === 'mnote') { draft[t.id === 'mmax' ? 'max' : 'note'] = t.value; keepDraft(); $('#mstat').textContent = 'Not submitted yet.'; }
   else if (t.closest('#view form')) dirty = true;
 });
+document.addEventListener('input', e => { if (e.target.id === 'sname') $('#sheading').textContent = heading(e.target.value); });
 document.addEventListener('change', async e => { if (e.target.name === 'ical' && S.me.calendar) return saveIcal(); if (e.target.id === 'needonly') { needOnly = e.target.checked; draw(); } if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
 addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); if (!view().startsWith('guide')) fresh = ''; readLink(); if (!S) return; if (decision || ['build', 'chief', 'manage'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
 const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !document.activeElement?.matches('input,textarea,select')) load(true); };

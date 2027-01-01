@@ -1,4 +1,4 @@
-// The crew guide and the administrator guide, shown under the Guide tab. app.js loads this file the first time someone opens it.
+// The crew guide and the administrator guide, opened by the yellow book at the top. app.js loads this file the first time someone opens it.
 // Pictures are real screens with made-up people (guide-*.webp). The same guides as printable pages are guide-crew.pdf and guide-admin.pdf:
 // when a screen changes, change both. Each mark is [across, down] in the picture's own pixels, and its caption is the same place in caps.
 window.Guides = (() => {
@@ -16,13 +16,13 @@ window.Guides = (() => {
       {h: "Can't make a shift?", pic: ['cover', 386, 193, 'My shifts list with a Find cover button beside each shift'], text: ['On duty, My shifts, <b>Find cover</b>. It stays yours until someone offers and the chief approves.']},
       {h: 'Take an open shift', pic: ['open', 360, 180, 'A day with one open place and a Take both blocks button'], text: ['Calendar, tap the day, then <b>Take both blocks</b> or just one.']},
       {h: 'Sync to your phone', pic: ['ical', 366, 183, 'Choices to show every shift, my shifts and events'], text: ["Calendar, below the month: <b>Add to my phone's calendar</b>."]},
-      {h: 'Good to know', text: ['<b>Day</b> is 6 AM to 6 PM at the station. <b>Night</b> is 6 PM to 6 AM from home.', '<b>D</b> or <b>N</b> by a name means that block only. <b>AID</b> means available in district.', 'On the day of a shift, only an administrator can change it.', '<b>On an iPhone:</b> in Safari, tap Share, then Add to Home Screen, to open the calendar like an app.', 'Forgot your password? Ask an administrator for a new sign-in link.']},
+      {h: 'Good to know', text: ['The <b>yellow book</b> at the top opens this guide.', '<b>Day</b> is 6 AM to 6 PM at the station. <b>Night</b> is 6 PM to 6 AM from home.', '<b>D</b> or <b>N</b> by a name means that block only. <b>AID</b> means available in district.', 'On the day of a shift, only an administrator can change it.', '<b>On an iPhone:</b> in Safari, tap Share, then Add to Home Screen, to open the calendar like an app.', 'Forgot your password? Ask an administrator for a new sign-in link.']},
     ]},
   ];
 
   const admin = [
     {title: 'A month, start to finish', parts: [
-      {h: 'Your screen', pic: ['calendar', 390, 780, 'Calendar as an administrator sees it', [[374, 76], [14, 207], [24, 281], [38, 722], [362, 722]], 1], caps: ['<b>Member</b> shows what the crew sees', 'Posted, or still a draft', 'Build or change the month', 'A red number means a coverage change is waiting', '<b>Manage</b>: payroll, pasting, settings']},
+      {h: 'Your screen', pic: ['calendar', 390, 780, 'Calendar as an administrator sees it', [[314, 76], [14, 207], [24, 281], [38, 722], [362, 722]], 1], caps: ['<b>Member</b> shows what the crew sees', 'Posted, or still a draft', 'Build or change the month', 'A red number means a coverage change is waiting', '<b>Manage</b>: payroll, pasting, settings']},
       {h: 'The order of things', text: ['<b>Crews offer their days</b> under My days. The due date is under Manage, Settings.', '<b>You build the crews</b> from the suggestions, or paste a schedule made elsewhere.', '<b>You post it.</b> Nobody else sees the month until you do.', '<b>You keep it current:</b> fix days, add events and approve coverage changes.', '<b>You make the time card.</b> The calendar counts the shifts and builds the Excel file.']},
     ]},
     {title: 'Build and post a month', intro: 'Go to Calendar, tap › to reach the month, then tap <b>Submissions and assigning</b>.', parts: [
@@ -55,7 +55,7 @@ window.Guides = (() => {
     ]},
     {title: 'Payroll, settings and help', intro: 'All of this is under <b>Manage</b>.', parts: [
       {h: 'Monthly time card', pic: ['m1', 374, 650, 'Payroll time card section', [[6, 168], [14, 328], [147, 328]]], caps: ['Pick the month, then <b>Create time card</b>', 'Opens your share sheet with the file attached', 'Saves the Excel file'], text: ["<b>In the form that opens,</b> enter fuels crew hours. They aren't on the calendar. Pay rates and salaried people are at the bottom.", "<b>How it counts:</b> a full day is 1 shift and one block is half. The whole month counts as scheduled, so fix the calendar first if someone didn't work. <b>AID</b> counts only for salaried people."]},
-      {h: 'Settings', pic: ['m5', 374, 226, 'Settings section'], text: ['Due date, the chief, and who can take open shifts.']},
+      {h: 'Settings', pic: ['m5', 374, 250, 'Settings section'], text: ["The district's name in the heading, the due date, the chief, and who can take open shifts."]},
       {h: 'Shifts', pic: ['m0', 374, 166, 'Shifts section'], text: ['Block hours, and how many people each needs.']},
       {h: 'History', pic: ['log', 352, 213, 'History list'], text: ['Every change, and who made it.']},
       {h: "Can't reach the calendar?", text: ["Close and reopen it. If nobody can get in, the calendar's computer needs a look."]},

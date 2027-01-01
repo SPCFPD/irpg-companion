@@ -139,7 +139,7 @@ dialog::backdrop{background:#1a0a08a8}dialog h2{margin-bottom:14px}
 .mark .day:disabled.on{background:var(--lime);color:var(--limeink)}.mark .day{gap:0}
 .mark .day:disabled{opacity:1}
 #top .as{display:flex;align-items:center;gap:0;max-width:1180px;margin:auto;padding:0 16px 10px;font-weight:500}
-#top .as span{margin-right:12px}#top .as button{border-radius:0;flex:0 1 150px}#top .as button:last-child{border-radius:0 6px 6px 0;margin-left:-1.5px}#top .as button:nth-child(2){border-radius:6px 0 0 6px}
+#top .as span{margin-right:12px}#top .as button{border-radius:0;flex:0 1 150px}#top .as button:last-of-type{border-radius:0 6px 6px 0;margin-left:-1.5px}#top .as button:nth-child(2){border-radius:6px 0 0 6px}
 #top .as [aria-pressed=true]{background:#fff;color:#7d1019;border-color:#fff}
 .stn{display:grid;gap:14px;border-top:1.5px solid var(--line);padding-top:14px}.stn>h3{font-size:21px}.stn>button{justify-self:start}
 .offered{border-top:1.5px solid var(--line);padding-top:12px}
@@ -172,4 +172,5 @@ dialog::backdrop{background:#1a0a08a8}dialog h2{margin-bottom:14px}
 .gpic{position:relative;width:100%;max-width:352px;margin-inline:auto}.gpic.phone{max-width:300px}.gpic img{display:block;width:100%;height:auto;border:2px solid #221a19;border-radius:10px}.gpic.phone img{border-width:5px;border-radius:24px}
 .gdot{flex:none;width:26px;height:26px;border:2px solid #221a19;border-radius:50%;background:var(--lime);color:#221a19;font:700 15px/22px Barlow,sans-serif;text-align:center}.gpic .gdot{position:absolute;translate:-50% -50%}
 .gpart code{display:block;font:600 15px/1.4 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:6px;padding:7px 10px;margin-bottom:4px;overflow-wrap:anywhere}
-@media(max-width:600px){#tabs a{flex:1 1 auto}#tabs [href="#chief"] span{width:min-content}}@media(max-width:380px){#tabs a{font-size:12px}}
+.gbook{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--limeink)}.gbook svg{box-sizing:content-box;background:var(--lime);border-radius:50%;padding:7px}.gbook[aria-current] svg{box-shadow:0 0 0 3px #fff}
+#top .as .gbook{margin-left:8px}@media(max-width:420px){#top .as button{padding-inline:6px}#top .as span{white-space:nowrap}}

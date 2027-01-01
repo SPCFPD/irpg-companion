@@ -142,6 +142,7 @@ const view = () => { const h = location.hash.slice(1); if (h === 'guide-admin' &
 function draw() {
   if (!S) return;
   const v = view(), asks = S.trades.filter(t => t.taker ? S.me.id === S.chief : t.to_member === S.me.id).length;
+  if (!v.startsWith('guide')) from = v;
   const row = S.boss && !window.DUTY_API;   // administrators have a second row, with the guide at its end
   const book = `<a class="gbook" href="#${admin() ? 'guide-admin' : 'guide'}" aria-label="${admin() ? 'Administrator guide' : 'Guide'}"${v.startsWith('guide') ? ' aria-current="page"' : ''}>${BOOK}</a>`;
   document.title = VIEWS[v][0] + ' · ' + S.cfg.name;
@@ -151,18 +152,19 @@ function draw() {
   $('#tabs').innerHTML = Object.entries(VIEWS).filter(([k]) => k !== 'build' && !k.startsWith('guide') && (k !== 'manage' || admin())).map(([k, [name]]) =>
     `<a href="#${k}"${k === v || k === 'calendar' && v === 'build' ? ' aria-current="page"' : ''}><span>${name}${k === 'duty' && asks ? `<i aria-label="${plural(asks, 'request')} for you">${asks}</i>` : ''}</span></a>`).join('');
   const f = document.activeElement?.id;
-  if (!$(`#view>[data-guide="${v + admin()}"]`)) $('#view').innerHTML = VIEWS[v][1]();   // a guide stays put while the schedule refreshes
+  if (!$(`#view>[data-guide="${v + admin()}"]`)) { $('#view').innerHTML = VIEWS[v][1](); if (v.startsWith('guide')) markGuide(); }   // a guide stays put while the schedule refreshes
   if (v === 'chief') cc.after();
   if (f && document.activeElement?.id !== f) document.getElementById(f)?.focus({preventScroll: true});
 }
 
 /* ---- the guides: words and pictures are in guide.js, loaded the first time someone opens one */
 const BOOK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.500 3 4.500v13.500c4 0 7 .5 9 2 2-1.500 5-2 9-2V4.500c-4 0-7 .5-9 2zM12 6.500V20"/></svg>';
+let from = '';                     // the screen someone was on when they opened the guide, which then opens at the part about it
 let fresh = '';                    // the first name of someone who has just joined, for the welcome
 function guideView(who) {
   const v = who === 'admin' ? 'guide-admin' : 'guide';
   if (!window.Guides) {
-    const s = document.createElement('script'); s.src = 'guide.js'; s.onload = draw;
+    const s = document.createElement('script'); s.src = 'guide.js'; s.onload = () => { draw(); toTop(); };
     s.onerror = () => { s.remove(); if (view() === v) $('#view').innerHTML = '<div class="wait"><p>The guide couldn\'t load. Check your signal and try again.</p></div>'; };
     document.head.append(s); return '<div class="wait"><p>Loading the guide…</p></div>';
   }
@@ -170,7 +172,18 @@ function guideView(who) {
     ${fresh ? '<p class="gwelcome">Here\'s how it works. To see this again, tap the yellow book at the top.</p>' : ''}
     <div class="row">${fresh ? '<a class="btn main" href="#duty">Go to the calendar</a>' : ''}${admin() ? `<a class="btn" href="#guide"${who === 'crew' ? ' aria-current="page"' : ''}>Crew guide</a><a class="btn" href="#guide-admin"${who === 'admin' ? ' aria-current="page"' : ''}>Administrator guide</a>` : ''}${window.DUTY_API ? '' : `<a class="gpdf" href="guide-${who}.pdf" target="_blank" rel="noopener">Printable PDF</a>`}</div>
     ${who === 'admin' ? `<div class="chips gjump">${Guides.titles.map((t, i) => `<button data-do="guidejump" data-i="${i}">${t}</button>`).join('')}</div>` : ''}
-    ${Guides[who]()}<p class="soft small">Names in these pictures are made up.</p><div class="row"><a class="btn main" href="#duty">Go to the calendar</a></div></div>`;
+    ${Guides[who]()}<p class="soft small">Names in these pictures are made up.</p><div class="row"><a class="btn main" href="#${from || 'duty'}">${from ? `Back to ${VIEWS[from][0]}` : 'Go to the calendar'}</a></div></div>`;
+}
+const guidePart = () => from && $(`#view>.guide [data-on~="${from}"]`);
+function markGuide() {
+  const p = guidePart(); if (!p) return;
+  p.classList.add('here'); p.insertAdjacentHTML('afterbegin', `<p class="ghere"><b>You were here: ${VIEWS[from][0]}</b><button class="link" data-do="guidetop">Top of the guide</button></p>`);
+}
+// A new screen starts at its top. A guide starts at the part about the screen they came from, with that page's title when it's the first part.
+function toTop() {
+  const p = view().startsWith('guide') && guidePart(), page = p && p.closest('.gpage');
+  if (!p) return scrollTo(0, 0);
+  (p === page.querySelector('.gpart') && page.querySelector('h2') ? page : p).scrollIntoView({block: 'start'});
 }
 
 /* ---- texts: written here, sent from the person's own Messages app (or by the server, when that's set up) */
@@ -637,7 +650,7 @@ const act = {
   async use(b) {
     asMember = !!b.m; draft = null; forMember = null;
     const guide = view().startsWith('guide'); if (guide) history.replaceState(null, '', asMember ? '#guide' : '#guide-admin');   // an open guide follows the choice
-    await load(); if (guide) scrollTo(0, 0);
+    await load(); if (guide) toTop();
   },
   reload: () => load(), close: () => dlg.close(),
   print: () => window.print(),
@@ -741,6 +754,7 @@ const act = {
   'shift-delete'(b) { ask('Stop using this shift?', `${esc(label(shiftOf(+b.id)))} leaves the calendar from today on. Past entries stay.`, 'Stop using', 'shift/delete', {id: +b.id}, 'Shift removed', true); },
   async log() { open('History', '<p>Loading…</p>'); try { const r = await api('GET', 'log'); open('History', `<ul class="lines">${r.map(x => `<li><div>${esc(x.text)}<br><span class="soft small">${esc(x.actor || 'Server')}, ${shortDay(x.at.slice(0, 10))}, ${t12(x.at.slice(11, 16))}</span></div></li>`).join('') || '<li>Nothing yet.</li>'}</ul><button data-do="close">Done</button>`); } catch (e) { open('History', `<p>${esc(e.message)}</p>`); } },
 
+  guidetop() { scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); },
   guidejump(b) { $('#g-admin-' + b.i).scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); },
   async texts() { try { const r = await api('GET', 'texts'); open('Recent texts', `<p class="soft">Sent means the texting service accepted it. It can't confirm the phone received it.</p><ul class="lines">${r.map(x => `<li><div>To ${esc(x.name)}, ${shortDay(x.at.slice(0, 10))}, ${t12(x.at.slice(11, 16))}: <b>${esc(x.status)}</b><br><span class="soft small">${esc(x.body)}</span></div>${x.status.startsWith('failed') ? smsBtn(person(x.member), x.body, 'Text it yourself') : ''}</li>`).join('') || '<li>None yet.</li>'}</ul><button data-do="close">Done</button>`); } catch (e) { toast(e.message); } },
 
@@ -825,7 +839,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'sname') $('#sheading').textContent = heading(e.target.value); });
 document.addEventListener('change', async e => { if (e.target.name === 'ical' && S.me.calendar) return saveIcal(); if (e.target.id === 'needonly') { needOnly = e.target.checked; draw(); } if (e.target.id === 'forwho') { forMember = +e.target.value === S.me.id ? null : +e.target.value; draft = null; month = markMonth; await load(); } });
-addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); if (!view().startsWith('guide')) fresh = ''; readLink(); if (!S) return; if (decision || ['build', 'chief', 'manage'].includes(view())) { await load(true); return scrollTo(0, 0); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); scrollTo(0, 0); });
+addEventListener('hashchange', async () => { if (location.hash.startsWith('#join-')) return signIn(); if (!view().startsWith('guide')) fresh = ''; readLink(); if (!S) return; if (decision || ['build', 'chief', 'manage'].includes(view())) { await load(true); return toTop(); } dirty = false; if (view() !== 'days' && forMember) { forMember = null; draft = null; } draw(); toTop(); });
 const refresh = () => { if (S && !document.hidden && !dlg.open && !dirty && !document.activeElement?.matches('input,textarea,select')) load(true); };
 setInterval(refresh, 45000); document.addEventListener('visibilitychange', refresh); addEventListener('online', refresh);
 

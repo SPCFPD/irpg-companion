@@ -174,3 +174,4 @@ dialog::backdrop{background:#1a0a08a8}dialog h2{margin-bottom:14px}
 .gpart code{display:block;font:600 15px/1.4 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:6px;padding:7px 10px;margin-bottom:4px;overflow-wrap:anywhere}
 .gbook{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--limeink)}.gbook svg{box-sizing:content-box;background:var(--lime);border-radius:50%;padding:7px}.gbook[aria-current] svg{box-shadow:0 0 0 3px #fff}
 #top .as .gbook{margin-left:8px}@media(max-width:420px){#top .as button{padding-inline:6px}#top .as span{white-space:nowrap}}
+.gpart{scroll-margin-top:10px}.gpart.here{border:2px solid var(--officer);padding:16px 10px}.ghere{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;justify-content:space-between}.ghere b{background:var(--lime);color:var(--limeink);border-radius:4px;padding:3px 9px}
